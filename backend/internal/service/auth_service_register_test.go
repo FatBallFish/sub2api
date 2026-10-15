@@ -270,6 +270,10 @@ func (s *refreshTokenCacheStub) DeleteUserRefreshTokens(context.Context, int64) 
 	return nil
 }
 
+func (s *refreshTokenCacheStub) DeleteAllUserRefreshTokens(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (s *refreshTokenCacheStub) DeleteTokenFamily(context.Context, string) error {
 	return nil
 }
