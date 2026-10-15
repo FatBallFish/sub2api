@@ -6,6 +6,7 @@
       type="email"
       class="input w-full"
       :placeholder="t('auth.emailPlaceholder')"
+      :readonly="Boolean(initialEmail)"
       :disabled="isSubmitting || isSendingCode"
     />
     <input
