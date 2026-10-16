@@ -440,6 +440,14 @@ func (s *userHandlerRefreshTokenCacheStub) DeleteAllUserRefreshTokens(context.Co
 	return 0, nil
 }
 
+func (s *userHandlerRefreshTokenCacheStub) SetGlobalSessionInvalidationAt(context.Context, int64) error {
+	return nil
+}
+
+func (s *userHandlerRefreshTokenCacheStub) GetGlobalSessionInvalidationAt(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (s *userHandlerRefreshTokenCacheStub) DeleteTokenFamily(context.Context, string) error {
 	return nil
 }

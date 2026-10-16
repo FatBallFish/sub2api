@@ -274,6 +274,14 @@ func (s *refreshTokenCacheStub) DeleteAllUserRefreshTokens(context.Context) (int
 	return 0, nil
 }
 
+func (s *refreshTokenCacheStub) SetGlobalSessionInvalidationAt(context.Context, int64) error {
+	return nil
+}
+
+func (s *refreshTokenCacheStub) GetGlobalSessionInvalidationAt(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (s *refreshTokenCacheStub) DeleteTokenFamily(context.Context, string) error {
 	return nil
 }

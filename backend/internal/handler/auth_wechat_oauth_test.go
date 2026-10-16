@@ -1478,6 +1478,14 @@ func (s *wechatOAuthRefreshTokenCacheStub) DeleteAllUserRefreshTokens(context.Co
 	return 0, nil
 }
 
+func (s *wechatOAuthRefreshTokenCacheStub) SetGlobalSessionInvalidationAt(context.Context, int64) error {
+	return nil
+}
+
+func (s *wechatOAuthRefreshTokenCacheStub) GetGlobalSessionInvalidationAt(context.Context) (int64, error) {
+	return 0, nil
+}
+
 func (s *wechatOAuthRefreshTokenCacheStub) DeleteTokenFamily(context.Context, string) error {
 	return nil
 }
