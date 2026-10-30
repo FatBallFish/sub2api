@@ -154,17 +154,20 @@ type AffiliateRecordFilter struct {
 	EndAt    *time.Time
 	SortBy   string
 	SortDesc bool
+	// Status 仅作用于邀请记录列表：active=生效中（unbound_at 为空），
+	// unbound=已解除；空值返回全部。
+	Status string
 }
 
 type AffiliateInviteRecord struct {
-	InviterID       int64      `json:"inviter_id"`
-	InviterEmail    string     `json:"inviter_email"`
-	InviterUsername string     `json:"inviter_username"`
-	InviteeID       int64      `json:"invitee_id"`
-	InviteeEmail    string     `json:"invitee_email"`
-	InviteeUsername string     `json:"invitee_username"`
-	AffCode         string     `json:"aff_code"`
-	TotalRebate     float64    `json:"total_rebate"`
+	InviterID       int64   `json:"inviter_id"`
+	InviterEmail    string  `json:"inviter_email"`
+	InviterUsername string  `json:"inviter_username"`
+	InviteeID       int64   `json:"invitee_id"`
+	InviteeEmail    string  `json:"invitee_email"`
+	InviteeUsername string  `json:"invitee_username"`
+	AffCode         string  `json:"aff_code"`
+	TotalRebate     float64 `json:"total_rebate"`
 	// CreatedAt 即邀请时间（绑定历史的 invited_at）。UnboundAt 非空表示该段
 	// 邀请关系已解除，记录仍保留可查。
 	CreatedAt time.Time  `json:"created_at"`
@@ -193,14 +196,14 @@ type AffiliateInviteTree struct {
 
 // AffiliateInviteBinding 是一段当前生效的邀请关系（管理端设置/查询用）。
 type AffiliateInviteBinding struct {
-	InviteeID      int64     `json:"invitee_id"`
-	InviteeEmail   string     `json:"invitee_email"`
-	InviteeName    string     `json:"invitee_name"`
-	InviterID      int64     `json:"inviter_id"`
-	InviterEmail   string     `json:"inviter_email"`
-	InviterName    string    `json:"inviter_name"`
-	AffCode        string     `json:"aff_code"`
-	InvitedAt      time.Time `json:"invited_at"`
+	InviteeID    int64     `json:"invitee_id"`
+	InviteeEmail string    `json:"invitee_email"`
+	InviteeName  string    `json:"invitee_name"`
+	InviterID    int64     `json:"inviter_id"`
+	InviterEmail string    `json:"inviter_email"`
+	InviterName  string    `json:"inviter_name"`
+	AffCode      string    `json:"aff_code"`
+	InvitedAt    time.Time `json:"invited_at"`
 }
 
 // AffiliateRebateRecord 是一笔返利入账流水。非订单来源（兑换码、管理员充值）
