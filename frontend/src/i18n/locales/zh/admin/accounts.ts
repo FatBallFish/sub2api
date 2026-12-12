@@ -1225,6 +1225,10 @@ export default {
 	      failed: '重置请求失败'
 	    }
 	  },
+      autoUseCredits: {
+	    title: '满额度自动使用积分',
+	    hint: '开启后，窗口额度打满时若账号有可用的 Codex 积分则不自动暂停调度，继续用积分承接请求；显式配置了 5h/7d 用量阈值的窗口仍照常百分比暂停。默认关闭。'
+	  },
       autoResetCredit: {
 	    title: '自动使用重置卡',
 	    hint: '仅在实际用量达到阈值时使用最早到期的可用卡；默认关闭。无卡或失败时账号保持暂停。',
@@ -1349,6 +1353,9 @@ export default {
       accountUpdated: '账号更新成功',
       failedToCreate: '创建账号失败',
       failedToUpdate: '更新账号失败',
+      messages: {
+        accountCreated: '账号创建成功'
+      },
       pleaseSelectStatus: '请选择有效的账号状态',
       mixedChannelWarningTitle: '混合渠道警告',
       mixedChannelWarning: '警告：分组 "{groupName}" 中同时包含 {currentPlatform} 和 {otherPlatform} 账号。混合使用不同渠道可能导致 thinking block 签名验证问题，会自动回退到非 thinking 模式。确定要继续吗？',

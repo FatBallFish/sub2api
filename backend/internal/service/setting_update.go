@@ -163,6 +163,16 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 
 	// 注册设置
 	updates[SettingKeyRegistrationEnabled] = strconv.FormatBool(settings.RegistrationEnabled)
+	updates[SettingKeyOAuthSignupBypassRegistration] = strconv.FormatBool(settings.OAuthSignupBypassRegistration)
+	updates[SettingKeyPasswordLoginDisabled] = strconv.FormatBool(settings.PasswordLoginDisabled)
+	updates[SettingKeyOIDCUserSyncEnabled] = strconv.FormatBool(settings.OIDCUserSyncEnabled)
+	updates[SettingKeyOIDCDriftInvalidationEnabled] = strconv.FormatBool(settings.OIDCDriftInvalidationEnabled)
+	updates[SettingKeyOIDCUserSyncAdminURL] = strings.TrimSpace(settings.OIDCUserSyncAdminURL)
+	updates[SettingKeyOIDCUserSyncRealm] = strings.TrimSpace(settings.OIDCUserSyncRealm)
+	updates[SettingKeyOIDCUserSyncClientID] = strings.TrimSpace(settings.OIDCUserSyncClientID)
+	if settings.OIDCUserSyncClientSecret != "" {
+		updates[SettingKeyOIDCUserSyncClientSecret] = settings.OIDCUserSyncClientSecret
+	}
 	updates[SettingKeyEmailVerifyEnabled] = strconv.FormatBool(settings.EmailVerifyEnabled)
 	registrationEmailSuffixWhitelistJSON, err := json.Marshal(settings.RegistrationEmailSuffixWhitelist)
 	if err != nil {
@@ -286,11 +296,22 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyOIDCConnectAllowedSigningAlgs] = settings.OIDCConnectAllowedSigningAlgs
 	updates[SettingKeyOIDCConnectClockSkewSeconds] = strconv.Itoa(settings.OIDCConnectClockSkewSeconds)
 	updates[SettingKeyOIDCConnectRequireEmailVerified] = strconv.FormatBool(settings.OIDCConnectRequireEmailVerified)
+	updates[SettingKeyOIDCConnectTokenExchangeAllowedClients] = settings.OIDCConnectTokenExchangeClients
 	updates[SettingKeyOIDCConnectUserInfoEmailPath] = settings.OIDCConnectUserInfoEmailPath
 	updates[SettingKeyOIDCConnectUserInfoIDPath] = settings.OIDCConnectUserInfoIDPath
 	updates[SettingKeyOIDCConnectUserInfoUsernamePath] = settings.OIDCConnectUserInfoUsernamePath
 	if settings.OIDCConnectClientSecret != "" {
 		updates[SettingKeyOIDCConnectClientSecret] = settings.OIDCConnectClientSecret
+	}
+
+	// 新前端（console）独立 OIDC 登录配置
+	updates[SettingKeyOIDCConnectConsoleEnabled] = strconv.FormatBool(settings.OIDCConnectConsoleEnabled)
+	updates[SettingKeyOIDCConnectConsoleProviderName] = settings.OIDCConnectConsoleProviderName
+	updates[SettingKeyOIDCConnectConsoleClientID] = settings.OIDCConnectConsoleClientID
+	updates[SettingKeyOIDCConnectConsoleRedirectURL] = settings.OIDCConnectConsoleRedirectURL
+	updates[SettingKeyOIDCConnectConsoleFrontendRedirectURL] = settings.OIDCConnectConsoleFrontendRedirectURL
+	if settings.OIDCConnectConsoleClientSecret != "" {
+		updates[SettingKeyOIDCConnectConsoleClientSecret] = settings.OIDCConnectConsoleClientSecret
 	}
 
 	// GitHub / Google 邮箱快捷登录
@@ -365,6 +386,18 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyDefaultBalance] = strconv.FormatFloat(settings.DefaultBalance, 'f', 8, 64)
 	settings.AffiliateRebateRate = clampAffiliateRebateRate(settings.AffiliateRebateRate)
 	updates[SettingKeyAffiliateRebateRate] = strconv.FormatFloat(settings.AffiliateRebateRate, 'f', 8, 64)
+	if settings.AffiliateInviterSignupReward < 0 {
+		settings.AffiliateInviterSignupReward = AffiliateInviterSignupRewardDefault
+	}
+	updates[SettingKeyAffiliateInviterSignupReward] = strconv.FormatFloat(settings.AffiliateInviterSignupReward, 'f', 8, 64)
+	if settings.AffiliateInviterSignupRewardCap < 0 {
+		settings.AffiliateInviterSignupRewardCap = AffiliateInviterSignupRewardCapDefault
+	}
+	updates[SettingKeyAffiliateInviterSignupRewardCap] = strconv.FormatFloat(settings.AffiliateInviterSignupRewardCap, 'f', 8, 64)
+	if settings.AffiliateInviteeSignupReward < 0 {
+		settings.AffiliateInviteeSignupReward = AffiliateInviteeSignupRewardDefault
+	}
+	updates[SettingKeyAffiliateInviteeSignupReward] = strconv.FormatFloat(settings.AffiliateInviteeSignupReward, 'f', 8, 64)
 	if settings.AffiliateRebateFreezeHours < 0 {
 		settings.AffiliateRebateFreezeHours = AffiliateRebateFreezeHoursDefault
 	}
@@ -443,6 +476,13 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 
 	// Affiliate (邀请返利) feature switch
 	updates[SettingKeyAffiliateEnabled] = strconv.FormatBool(settings.AffiliateEnabled)
+
+	// Header-based region block feature switch
+	updates[SettingKeyRegionBlockEnabled] = strconv.FormatBool(settings.RegionBlockEnabled)
+	updates[SettingKeyRegionBlockFrontendEnabled] = strconv.FormatBool(settings.RegionBlockFrontendEnabled)
+	updates[SettingKeyRegionBlockAPIEnabled] = strconv.FormatBool(settings.RegionBlockAPIEnabled)
+	updates[SettingKeyRegionBlockCodes] = strings.TrimSpace(settings.RegionBlockCodes)
+	updates[SettingKeyRegionBlockHeaders] = normalizeCSVSetting(settings.RegionBlockHeaders, RegionBlockHeadersDefault)
 
 	// 风控中心功能开关
 	updates[SettingKeyRiskControlEnabled] = strconv.FormatBool(settings.RiskControlEnabled)

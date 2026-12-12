@@ -97,7 +97,7 @@ func TestAPIContracts(t *testing.T) {
 							"bound_count": 0,
 							"can_bind": true,
 							"can_unbind": false,
-							"bind_start_path": "/api/v1/auth/oauth/oidc/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+							"bind_start_path": "/api/v1/auth/oauth/oidc-console/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 						},
 						"wechat": {
 							"provider": "wechat",
@@ -143,7 +143,7 @@ func TestAPIContracts(t *testing.T) {
 							"bound_count": 0,
 							"can_bind": true,
 							"can_unbind": false,
-							"bind_start_path": "/api/v1/auth/oauth/oidc/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+							"bind_start_path": "/api/v1/auth/oauth/oidc-console/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 						},
 						"wechat": {
 							"provider": "wechat",
@@ -189,7 +189,7 @@ func TestAPIContracts(t *testing.T) {
 							"bound_count": 0,
 							"can_bind": true,
 							"can_unbind": false,
-							"bind_start_path": "/api/v1/auth/oauth/oidc/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+							"bind_start_path": "/api/v1/auth/oauth/oidc-console/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 						},
 						"wechat": {
 							"provider": "wechat",
@@ -307,6 +307,32 @@ func TestAPIContracts(t *testing.T) {
 					"page": 1,
 					"page_size": 10,
 					"pages": 1
+				}
+			}`,
+		},
+		{
+			name: "POST /api/v1/keys/:id/reveal",
+			setup: func(t *testing.T, deps *contractDeps) {
+				t.Helper()
+				deps.apiKeyRepo.MustSeed(&service.APIKey{
+					ID:        100,
+					UserID:    1,
+					Key:       "sk_custom_1234567890",
+					Name:      "Key One",
+					Status:    service.StatusActive,
+					CreatedAt: deps.now,
+					UpdatedAt: deps.now,
+				})
+			},
+			method:     http.MethodPost,
+			path:       "/api/v1/keys/100/reveal",
+			wantStatus: http.StatusOK,
+			wantJSON: `{
+				"code": 0,
+				"message": "success",
+				"data": {
+					"key": "sk_custom_1234567890",
+					"expires_in_seconds": 60
 				}
 			}`,
 		},
@@ -544,7 +570,9 @@ func TestAPIContracts(t *testing.T) {
 					"total_tokens": 53,
 					"total_cost": 0.75,
 					"total_actual_cost": 0.75,
-					"average_duration_ms": 200
+					"average_duration_ms": 200,
+					"remaining_balance_credits": 0,
+					"remaining_subscription_credits": 0
 				}
 			}`,
 		},
@@ -554,25 +582,30 @@ func TestAPIContracts(t *testing.T) {
 				t.Helper()
 				deps.usageRepo.SetUserLogs(1, []service.UsageLog{
 					{
-						ID:                    1,
-						UserID:                1,
-						APIKeyID:              100,
-						AccountID:             200,
-						AccountRateMultiplier: ptr(0.5),
-						RequestID:             "req_123",
-						Model:                 "claude-3",
-						InputTokens:           10,
-						OutputTokens:          20,
-						CacheCreationTokens:   1,
-						CacheReadTokens:       2,
-						TotalCost:             0.5,
-						ActualCost:            0.5,
-						RateMultiplier:        1,
-						BillingType:           service.BillingTypeBalance,
-						Stream:                true,
-						DurationMs:            ptr(100),
-						FirstTokenMs:          ptr(50),
-						CreatedAt:             deps.now,
+						ID:                       1,
+						UserID:                   1,
+						APIKeyID:                 100,
+						AccountID:                200,
+						AccountRateMultiplier:    ptr(0.5),
+						RequestID:                "req_123",
+						Model:                    "claude-3",
+						InputTokens:              10,
+						OutputTokens:             20,
+						CacheCreationTokens:      1,
+						CacheReadTokens:          2,
+						TotalCost:                0.5,
+						ActualCost:               0.5,
+						RateMultiplier:           1,
+						FundingSource:            service.UsageFundingSourceMixed,
+						GlobalPlanSubscriptionID: ptr(int64(300)),
+						GlobalPlanCost:           0.25,
+						BalanceCost:              0.25,
+						GroupSubscriptionCost:    0,
+						BillingType:              service.BillingTypeBalance,
+						Stream:                   true,
+						DurationMs:               ptr(100),
+						FirstTokenMs:             ptr(50),
+						CreatedAt:                deps.now,
 					},
 				})
 			},
@@ -612,6 +645,11 @@ func TestAPIContracts(t *testing.T) {
 						"actual_cost": 0.5,
 						"rate_multiplier": 1,
 						"long_context_billing_applied": false,
+						"funding_source": "mixed",
+						"global_plan_subscription_id": 300,
+						"global_plan_cost": 0.25,
+						"balance_cost": 0.25,
+						"group_subscription_cost": 0,
 						"billing_type": 0,
 							"stream": true,
 							"duration_ms": 100,
@@ -798,6 +836,7 @@ func TestAPIContracts(t *testing.T) {
 						"oidc_connect_redirect_url": "",
 						"oidc_connect_frontend_redirect_url": "/auth/oidc/callback",
 						"oidc_connect_token_auth_method": "client_secret_post",
+						"oidc_connect_token_exchange_allowed_clients": "",
 						"oidc_connect_use_pkce": true,
 						"oidc_connect_validate_id_token": true,
 						"oidc_connect_allowed_signing_algs": "RS256,ES256,PS256",
@@ -806,6 +845,20 @@ func TestAPIContracts(t *testing.T) {
 						"oidc_connect_userinfo_email_path": "",
 						"oidc_connect_userinfo_id_path": "",
 						"oidc_connect_userinfo_username_path": "",
+					"oauth_signup_bypass_registration": false,
+					"password_login_disabled": false,
+					"oidc_user_sync_enabled": false,
+					"oidc_user_sync_admin_url": "",
+					"oidc_user_sync_realm": "",
+					"oidc_user_sync_client_id": "",
+					"oidc_user_sync_client_secret_configured": false,
+"oidc_drift_invalidation_enabled": false,
+					"oidc_connect_console_enabled": false,
+					"oidc_connect_console_provider_name": "",
+					"oidc_connect_console_client_id": "",
+					"oidc_connect_console_client_secret_configured": false,
+					"oidc_connect_console_redirect_url": "",
+					"oidc_connect_console_frontend_redirect_url": "/auth/oauth/callback",
 						"github_oauth_enabled": false,
 						"github_oauth_client_id": "",
 						"github_oauth_client_secret_configured": false,
@@ -879,6 +932,9 @@ func TestAPIContracts(t *testing.T) {
 					"affiliate_rebate_duration_days": 0,
 					"affiliate_rebate_per_invitee_cap": 0,
 					"affiliate_admin_recharge_enabled": false,
+					"affiliate_inviter_signup_reward": 0,
+					"affiliate_inviter_signup_reward_cap": 0,
+					"affiliate_invitee_signup_reward": 0,
 					"default_user_rpm_limit": 0,
 					"default_subscriptions": [],
 					"enable_model_fallback": false,
@@ -896,6 +952,11 @@ func TestAPIContracts(t *testing.T) {
 					"grok_cross_client_model_map_enabled": true,
 					"purchase_subscription_enabled": false,
 					"purchase_subscription_url": "",
+					"region_block_enabled": false,
+					"region_block_frontend_enabled": false,
+					"region_block_api_enabled": false,
+					"region_block_codes": "",
+					"region_block_headers": "CF-IPCountry,X-Country-Code,X-Geo-Country",
 					"table_default_page_size": 20,
 						"table_page_size_options": [10, 20, 50, 100],
 					"min_claude_code_version": "",
@@ -988,6 +1049,7 @@ func TestAPIContracts(t *testing.T) {
 					"payment_cancel_rate_limit_window": 0,
 					"payment_cancel_rate_limit_unit": "",
 					"payment_cancel_rate_limit_window_mode": "",
+					"payment_currency_exchange_rates": "",
 					"payment_alipay_force_qrcode": false,
 					"payment_alipay_mobile_precreate_deep_link": false,
 					"balance_low_notify_enabled": false,
@@ -1157,6 +1219,7 @@ func TestAPIContracts(t *testing.T) {
 					"oidc_connect_redirect_url": "https://api.example.com/api/v1/auth/oauth/oidc/callback",
 					"oidc_connect_frontend_redirect_url": "/auth/oidc/callback",
 					"oidc_connect_token_auth_method": "client_secret_post",
+					"oidc_connect_token_exchange_allowed_clients": "",
 					"oidc_connect_use_pkce": true,
 					"oidc_connect_validate_id_token": true,
 					"oidc_connect_allowed_signing_algs": "RS256,ES256,PS256",
@@ -1165,6 +1228,20 @@ func TestAPIContracts(t *testing.T) {
 					"oidc_connect_userinfo_email_path": "",
 					"oidc_connect_userinfo_id_path": "",
 					"oidc_connect_userinfo_username_path": "",
+					"oauth_signup_bypass_registration": false,
+					"password_login_disabled": false,
+					"oidc_user_sync_enabled": false,
+					"oidc_user_sync_admin_url": "",
+					"oidc_user_sync_realm": "",
+					"oidc_user_sync_client_id": "",
+					"oidc_user_sync_client_secret_configured": false,
+"oidc_drift_invalidation_enabled": false,
+					"oidc_connect_console_enabled": false,
+					"oidc_connect_console_provider_name": "",
+					"oidc_connect_console_client_id": "",
+					"oidc_connect_console_client_secret_configured": false,
+					"oidc_connect_console_redirect_url": "",
+					"oidc_connect_console_frontend_redirect_url": "/auth/oauth/callback",
 					"github_oauth_enabled": false,
 					"github_oauth_client_id": "",
 					"github_oauth_client_secret_configured": false,
@@ -1190,6 +1267,11 @@ func TestAPIContracts(t *testing.T) {
 					"grok_cross_client_model_map_enabled": true,
 					"purchase_subscription_enabled": false,
 					"purchase_subscription_url": "",
+					"region_block_enabled": false,
+					"region_block_frontend_enabled": false,
+					"region_block_api_enabled": false,
+					"region_block_codes": "",
+					"region_block_headers": "CF-IPCountry,X-Country-Code,X-Geo-Country",
 					"table_default_page_size": 20,
 					"table_page_size_options": [10, 20, 50],
 					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"cline":{"daily":null,"weekly":null,"monthly":null},"command_code":{"daily":null,"weekly":null,"monthly":null},"deepseek":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"kimi":{"daily":null,"weekly":null,"monthly":null},"minimax":{"daily":null,"weekly":null,"monthly":null},"ollama_cloud":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null},"opencode_go":{"daily":null,"weekly":null,"monthly":null},"typesafe":{"daily":null,"weekly":null,"monthly":null},"zhipu":{"daily":null,"weekly":null,"monthly":null}},
@@ -1209,6 +1291,9 @@ func TestAPIContracts(t *testing.T) {
 					"affiliate_rebate_duration_days": 0,
 					"affiliate_rebate_per_invitee_cap": 0,
 					"affiliate_admin_recharge_enabled": false,
+					"affiliate_inviter_signup_reward": 0,
+					"affiliate_inviter_signup_reward_cap": 0,
+					"affiliate_invitee_signup_reward": 0,
 					"default_user_rpm_limit": 0,
 					"default_subscriptions": [],
 					"enable_model_fallback": false,
@@ -1310,6 +1395,7 @@ func TestAPIContracts(t *testing.T) {
 					"payment_cancel_rate_limit_window": 0,
 					"payment_cancel_rate_limit_unit": "",
 					"payment_cancel_rate_limit_window_mode": "",
+					"payment_currency_exchange_rates": "",
 					"payment_alipay_force_qrcode": false,
 					"payment_alipay_mobile_precreate_deep_link": false,
 					"balance_low_notify_enabled": false,
@@ -1487,7 +1573,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 		RunMode: config.RunModeStandard,
 	}
 
-	userService := service.NewUserService(userRepo, nil, nil, nil)
+	userService := service.NewUserService(userRepo, nil, nil, nil, nil)
 	apiKeyService := service.NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, nil, apiKeyCache, cfg)
 
 	usageRepo := newStubUsageLogRepo()
@@ -1503,7 +1589,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 	settingService := service.NewSettingService(settingRepo, cfg)
 
 	adminService := service.NewAdminService(nil, userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-	authHandler := handler.NewAuthHandler(cfg, nil, userService, settingService, nil, redeemService, nil, nil)
+	authHandler := handler.NewAuthHandler(cfg, nil, userService, settingService, nil, redeemService, nil, nil, nil)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService)
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, nil, nil, nil)
 	adminSettingHandler := adminhandler.NewSettingHandler(settingService, nil, nil, nil, nil, nil, nil)
@@ -1538,6 +1624,7 @@ func newContractDeps(t *testing.T) *contractDeps {
 	v1Keys.Use(jwtAuth)
 	v1Keys.GET("/keys", apiKeyHandler.List)
 	v1Keys.POST("/keys", apiKeyHandler.Create)
+	v1Keys.POST("/keys/:id/reveal", apiKeyHandler.Reveal)
 	v1Keys.GET("/groups/available", apiKeyHandler.GetAvailableGroups)
 
 	v1Usage := v1.Group("")
@@ -1682,6 +1769,10 @@ func (r *stubUserRepo) UpdateConcurrency(ctx context.Context, id int64, amount i
 func (r *stubUserRepo) BatchSetConcurrency(context.Context, []int64, int) (int, error) { return 0, nil }
 func (r *stubUserRepo) BatchAddConcurrency(context.Context, []int64, int) (int, error) { return 0, nil }
 func (r *stubUserRepo) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
+	return 0, nil
+}
+
+func (r *stubUserRepo) BatchUpdateStatus(context.Context, []int64, string) (int, error) {
 	return 0, nil
 }
 
@@ -2100,6 +2191,10 @@ func (stubProxyRepo) Create(ctx context.Context, proxy *service.Proxy) error {
 	return errors.New("not implemented")
 }
 
+func (stubProxyRepo) BatchUpdateStatus(ctx context.Context, ids []int64, status string) (int, error) {
+	return 0, errors.New("not implemented")
+}
+
 func (stubProxyRepo) GetByID(ctx context.Context, id int64) (*service.Proxy, error) {
 	return nil, service.ErrProxyNotFound
 }
@@ -2232,6 +2327,10 @@ func (stubRedeemCodeRepo) ListByUserPaginated(ctx context.Context, userID int64,
 
 func (stubRedeemCodeRepo) SumPositiveBalanceByUser(ctx context.Context, userID int64) (float64, error) {
 	return 0, errors.New("not implemented")
+}
+
+func (stubRedeemCodeRepo) SumByUserAndType(ctx context.Context, userID int64, codeType string) (float64, error) {
+	return 0, nil
 }
 
 type stubUserSubscriptionRepo struct {

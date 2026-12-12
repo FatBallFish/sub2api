@@ -24,6 +24,8 @@ import (
 type UserWithConcurrency struct {
 	dto.AdminUser
 	CurrentConcurrency int `json:"current_concurrency"`
+	// AuthIdentities 仅在 include_auth_identities=true 时返回（关联的三方登录）。
+	AuthIdentities []service.AdminAuthIdentity `json:"auth_identities,omitempty"`
 }
 
 // UserHandler handles admin user management
@@ -145,6 +147,7 @@ func (h *UserHandler) List(c *gin.Context) {
 			filters.APIKeyGroupID = id
 		}
 	}
+	filters.AuthIdentity = c.Query("auth_identity")
 	sortBy := c.DefaultQuery("sort_by", "created_at")
 	sortOrder := c.DefaultQuery("sort_order", "desc")
 	if raw, ok := c.GetQuery("include_subscriptions"); ok {
@@ -172,6 +175,20 @@ func (h *UserHandler) List(c *gin.Context) {
 		return
 	}
 
+	// 「关联的三方登录」列按需加载：仅显式请求时批量取，避免默认 payload 膨胀。
+	var authIdentities map[int64][]service.AdminAuthIdentity
+	if len(users) > 0 && c.DefaultQuery("include_auth_identities", "false") == "true" {
+		ids := make([]int64, len(users))
+		for i := range users {
+			ids[i] = users[i].ID
+		}
+		authIdentities, err = h.adminService.GetUsersAuthIdentities(c.Request.Context(), ids)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	}
+
 	// Batch get current concurrency (nil map if unavailable)
 	var loadInfo map[int64]*service.UserLoadInfo
 	if len(users) > 0 && h.concurrencyService != nil {
@@ -193,6 +210,9 @@ func (h *UserHandler) List(c *gin.Context) {
 		}
 		if info := loadInfo[users[i].ID]; info != nil {
 			out[i].CurrentConcurrency = info.CurrentConcurrency
+		}
+		if authIdentities != nil {
+			out[i].AuthIdentities = authIdentities[users[i].ID]
 		}
 	}
 
@@ -256,7 +276,7 @@ func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
 
 	var req BindUserAuthIdentityRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -289,7 +309,7 @@ func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
 func (h *UserHandler) Create(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -332,7 +352,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 
 	var req UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -411,7 +431,7 @@ func (h *UserHandler) UpdateBalance(c *gin.Context) {
 
 	var req UpdateBalanceRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -541,7 +561,7 @@ func (h *UserHandler) ReplaceGroup(c *gin.Context) {
 
 	var req ReplaceGroupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -586,7 +606,7 @@ type BatchUpdateConcurrencyRequest struct {
 func (h *UserHandler) BatchUpdateConcurrency(c *gin.Context) {
 	var req BatchUpdateConcurrencyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if !req.All && len(req.UserIDs) == 0 {
@@ -646,7 +666,7 @@ type BatchUpdateLimitsRequest struct {
 func (h *UserHandler) BatchUpdateLimits(c *gin.Context) {
 	var req BatchUpdateLimitsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if req.Concurrency == nil && req.RPMLimit == nil {
@@ -699,6 +719,47 @@ func (h *UserHandler) BatchUpdateLimits(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"affected": affected})
+}
+
+// BatchUpdateStatus 批量启用/禁用用户（admin 账号由后端跳过）。
+// POST /api/v1/admin/users/batch-status
+type BatchUpdateStatusRequest struct {
+	UserIDs []int64 `json:"user_ids" binding:"required,min=1,max=500"`
+	Status  string  `json:"status" binding:"required,oneof=active disabled"`
+}
+
+func (h *UserHandler) BatchUpdateStatus(c *gin.Context) {
+	var req BatchUpdateStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	affected, err := h.adminService.BatchUpdateStatus(c.Request.Context(), req.UserIDs, req.Status)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"affected": affected})
+}
+
+// UnbindAuthIdentity 解绑用户的某条三方登录身份。
+// DELETE /api/v1/admin/users/:id/auth-identities/:identityId
+func (h *UserHandler) UnbindAuthIdentity(c *gin.Context) {
+	userID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || userID <= 0 {
+		response.BadRequest(c, "invalid user id")
+		return
+	}
+	identityID, err := strconv.ParseInt(c.Param("identityId"), 10, 64)
+	if err != nil || identityID <= 0 {
+		response.BadRequest(c, "invalid identity id")
+		return
+	}
+	if err := h.adminService.UnbindUserAuthIdentity(c.Request.Context(), userID, identityID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"unbound": true})
 }
 
 // GetUserPlatformQuotas GET /admin/users/:id/platform-quotas
@@ -763,7 +824,7 @@ func (h *UserHandler) UpdateUserPlatformQuotas(c *gin.Context) {
 
 	var req UpdateUserPlatformQuotasRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -950,7 +1011,7 @@ func (h *UserHandler) ResetUserPlatformQuotaWindow(c *gin.Context) {
 
 	var req ResetUserPlatformQuotaWindowRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 

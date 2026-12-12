@@ -1112,6 +1112,10 @@ export default {
 	      failed: 'Reset request failed'
 	    }
 	  },
+      autoUseCredits: {
+	    title: 'Auto-use credits when quota is full',
+	    hint: 'When a quota window is exhausted, keep the account schedulable on spendable Codex credits instead of auto-pausing. Windows with an explicit 5h/7d usage threshold still pause at the threshold. Off by default.'
+	  },
       autoResetCredit: {
 	    title: 'Automatically use reset credits',
 	    hint: 'Uses the earliest-expiring available credit only when actual usage reaches a threshold. Off by default; the account remains paused if no credit is available or reset fails.',
@@ -1236,6 +1240,9 @@ export default {
       accountUpdated: 'Account updated successfully',
       failedToCreate: 'Failed to create account',
       failedToUpdate: 'Failed to update account',
+      messages: {
+        accountCreated: 'Account created successfully'
+      },
       pleaseSelectStatus: 'Please select a valid account status',
       mixedChannelWarningTitle: 'Mixed Channel Warning',
       mixedChannelWarning: 'Warning: Group "{groupName}" contains both {currentPlatform} and {otherPlatform} accounts. Mixing different channels may cause thinking block signature validation issues, which will fallback to non-thinking mode. Are you sure you want to continue?',

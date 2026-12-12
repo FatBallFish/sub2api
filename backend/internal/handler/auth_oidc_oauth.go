@@ -33,17 +33,78 @@ import (
 )
 
 const (
-	oidcOAuthCookiePath         = "/api/v1/auth/oauth/oidc"
-	oidcOAuthStateCookieName    = "oidc_oauth_state"
-	oidcOAuthVerifierCookie     = "oidc_oauth_verifier"
-	oidcOAuthRedirectCookie     = "oidc_oauth_redirect"
-	oidcOAuthNonceCookie        = "oidc_oauth_nonce"
-	oidcOAuthIntentCookieName   = "oidc_oauth_intent"
-	oidcOAuthBindUserCookieName = "oidc_oauth_bind_user"
-	oidcOAuthCookieMaxAgeSec    = 10 * 60 // 10 minutes
-	oidcOAuthDefaultRedirectTo  = "/dashboard"
-	oidcOAuthDefaultFrontendCB  = "/auth/oidc/callback"
+	oidcOAuthCookiePath          = "/api/v1/auth/oauth/oidc"
+	oidcOAuthStateCookieName     = "oidc_oauth_state"
+	oidcOAuthVerifierCookie      = "oidc_oauth_verifier"
+	oidcOAuthRedirectCookie      = "oidc_oauth_redirect"
+	oidcOAuthNonceCookie         = "oidc_oauth_nonce"
+	oidcOAuthIntentCookieName    = "oidc_oauth_intent"
+	oidcOAuthBindUserCookieName  = "oidc_oauth_bind_user"
+	oidcOAuthAffiliateCookieName = "oidc_oauth_affiliate"
+	// 用户可能在 IdP 侧停留很久（注册、找回密码、2FA），10 分钟过紧导致回调时
+	// state cookie 已过期（invalid_state）；放宽到 60 分钟。
+	oidcOAuthCookieMaxAgeSec   = 60 * 60
+	oidcOAuthDefaultRedirectTo = "/dashboard"
+	oidcOAuthDefaultFrontendCB = "/auth/oidc/callback"
 )
+
+// oidcRouteVariant 描述一个 OIDC 登录入口（老前端或新前端 console）。
+// 两个变体各自持有独立的 cookie 命名空间与配置解析入口，避免跨域回调时
+// state/verifier cookie 串扰。
+type oidcRouteVariant struct {
+	cookiePath        string
+	stateCookie       string
+	verifierCookie    string
+	redirectCookie    string
+	nonceCookie       string
+	intentCookie      string
+	bindUserCookie    string
+	affiliateCookie   string
+	defaultRedirectTo string
+	// silentCookie 非空时该入口支持静默登录（prompt=none）：start 写入失败回退
+	// 路径，callback 据此在错误 fragment 中追加 silent 标记。老前端变体留空，
+	// 静默能力只开放给新前端（console）。
+	silentCookie string
+	config       func(ctx context.Context) (config.OIDCConnectConfig, error)
+}
+
+func (h *AuthHandler) oidcMainRouteVariant() oidcRouteVariant {
+	return oidcRouteVariant{
+		cookiePath:        oidcOAuthCookiePath,
+		stateCookie:       oidcOAuthStateCookieName,
+		verifierCookie:    oidcOAuthVerifierCookie,
+		redirectCookie:    oidcOAuthRedirectCookie,
+		nonceCookie:       oidcOAuthNonceCookie,
+		intentCookie:      oidcOAuthIntentCookieName,
+		bindUserCookie:    oidcOAuthBindUserCookieName,
+		affiliateCookie:   oidcOAuthAffiliateCookieName,
+		defaultRedirectTo: oidcOAuthDefaultRedirectTo,
+		config:            h.getOIDCOAuthConfig,
+	}
+}
+
+func (h *AuthHandler) oidcConsoleRouteVariant() oidcRouteVariant {
+	return oidcRouteVariant{
+		cookiePath:        "/api/v1/auth/oauth/oidc-console",
+		stateCookie:       "oidc_oauth_console_state",
+		verifierCookie:    "oidc_oauth_console_verifier",
+		redirectCookie:    "oidc_oauth_console_redirect",
+		nonceCookie:       "oidc_oauth_console_nonce",
+		intentCookie:      "oidc_oauth_console_intent",
+		bindUserCookie:    "oidc_oauth_console_bind_user",
+		affiliateCookie:   "oidc_oauth_console_affiliate",
+		defaultRedirectTo: "/console",
+		silentCookie:      "oidc_oauth_console_silent",
+		config:            h.getOIDCConsoleOAuthConfig,
+	}
+}
+
+func (h *AuthHandler) getOIDCConsoleOAuthConfig(ctx context.Context) (config.OIDCConnectConfig, error) {
+	if h != nil && h.settingSvc != nil {
+		return h.settingSvc.GetOIDCConnectConsoleOAuthConfig(ctx)
+	}
+	return config.OIDCConnectConfig{}, infraerrors.NotFound("OAUTH_DISABLED", "oauth login is disabled")
+}
 
 type oidcTokenResponse struct {
 	AccessToken  string `json:"access_token"`
@@ -112,13 +173,23 @@ type oidcJWK struct {
 	Y   string `json:"y"`
 }
 
-// OIDCOAuthStart 启动通用 OIDC OAuth 登录流程。
+// OIDCOAuthStart 启动通用 OIDC OAuth 登录流程（老前端入口）。
 // GET /api/v1/auth/oauth/oidc/start?redirect=/dashboard
 func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
+	h.oidcOAuthStart(c, h.oidcMainRouteVariant())
+}
+
+// OIDCOAuthConsoleStart 启动新前端（console）的 OIDC 登录流程。
+// GET /api/v1/auth/oauth/oidc-console/start?redirect=/console
+func (h *AuthHandler) OIDCOAuthConsoleStart(c *gin.Context) {
+	h.oidcOAuthStart(c, h.oidcConsoleRouteVariant())
+}
+
+func (h *AuthHandler) oidcOAuthStart(c *gin.Context, v oidcRouteVariant) {
 	if !h.requireActionCaptchaForOAuthLoginStart(c) {
 		return
 	}
-	cfg, err := h.getOIDCOAuthConfig(c.Request.Context())
+	cfg, err := v.config(c.Request.Context())
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -132,7 +203,7 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 
 	redirectTo := sanitizeFrontendRedirectPath(c.Query("redirect"))
 	if redirectTo == "" {
-		redirectTo = oidcOAuthDefaultRedirectTo
+		redirectTo = v.defaultRedirectTo
 	}
 
 	browserSessionKey, err := generateOAuthPendingBrowserSession()
@@ -142,10 +213,15 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 	}
 
 	secureCookie := isRequestHTTPS(c)
-	oidcSetCookie(c, oidcOAuthStateCookieName, encodeCookieValue(state), oidcOAuthCookieMaxAgeSec, secureCookie)
-	oidcSetCookie(c, oidcOAuthRedirectCookie, encodeCookieValue(redirectTo), oidcOAuthCookieMaxAgeSec, secureCookie)
+	oidcSetCookie(c, v.cookiePath, v.stateCookie, encodeCookieValue(state), oidcOAuthCookieMaxAgeSec, secureCookie)
+	oidcSetCookie(c, v.cookiePath, v.redirectCookie, encodeCookieValue(redirectTo), oidcOAuthCookieMaxAgeSec, secureCookie)
 	intent := normalizeOAuthIntent(c.Query("intent"))
-	oidcSetCookie(c, oidcOAuthIntentCookieName, encodeCookieValue(intent), oidcOAuthCookieMaxAgeSec, secureCookie)
+	oidcSetCookie(c, v.cookiePath, v.intentCookie, encodeCookieValue(intent), oidcOAuthCookieMaxAgeSec, secureCookie)
+	if affCode := strings.TrimSpace(firstNonEmpty(c.Query("aff_code"), c.Query("aff"))); affCode != "" {
+		oidcSetCookie(c, v.cookiePath, v.affiliateCookie, encodeCookieValue(affCode), oidcOAuthCookieMaxAgeSec, secureCookie)
+	} else {
+		oidcClearCookie(c, v.cookiePath, v.affiliateCookie, secureCookie)
+	}
 	captureOAuthPromoCode(c, secureCookie)
 	setOAuthPendingBrowserCookie(c, browserSessionKey, secureCookie)
 	clearOAuthPendingSessionCookie(c, secureCookie)
@@ -155,9 +231,9 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 			response.ErrorFrom(c, err)
 			return
 		}
-		oidcSetCookie(c, oidcOAuthBindUserCookieName, encodeCookieValue(bindCookieValue), oidcOAuthCookieMaxAgeSec, secureCookie)
+		oidcSetCookie(c, v.cookiePath, v.bindUserCookie, encodeCookieValue(bindCookieValue), oidcOAuthCookieMaxAgeSec, secureCookie)
 	} else {
-		oidcClearCookie(c, oidcOAuthBindUserCookieName, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.bindUserCookie, secureCookie)
 	}
 
 	codeChallenge := ""
@@ -168,7 +244,20 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 			return
 		}
 		codeChallenge = oauth.GenerateCodeChallenge(verifier)
-		oidcSetCookie(c, oidcOAuthVerifierCookie, encodeCookieValue(verifier), oidcOAuthCookieMaxAgeSec, secureCookie)
+		oidcSetCookie(c, v.cookiePath, v.verifierCookie, encodeCookieValue(verifier), oidcOAuthCookieMaxAgeSec, secureCookie)
+	}
+
+	// 静默登录（门户 ?sso=silent 跳入）：prompt=none 让 IdP 无会话时直接返回
+	// login_required 而非弹登录框，前端据此「无事发生」地回到入口页。
+	// 仅接受字面值 none，避免任意 prompt 值注入授权 URL。
+	prompt := ""
+	if v.silentCookie != "" && strings.EqualFold(strings.TrimSpace(c.Query("prompt")), "none") {
+		prompt = "none"
+		silentFallback := sanitizeFrontendRedirectPath(c.Query("fallback"))
+		if silentFallback == "" {
+			silentFallback = "/login"
+		}
+		oidcSetCookie(c, v.cookiePath, v.silentCookie, encodeCookieValue(silentFallback), oidcOAuthCookieMaxAgeSec, secureCookie)
 	}
 
 	nonce := ""
@@ -178,7 +267,7 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 			response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_NONCE_GEN_FAILED", "failed to generate oauth nonce").WithCause(err))
 			return
 		}
-		oidcSetCookie(c, oidcOAuthNonceCookie, encodeCookieValue(nonce), oidcOAuthCookieMaxAgeSec, secureCookie)
+		oidcSetCookie(c, v.cookiePath, v.nonceCookie, encodeCookieValue(nonce), oidcOAuthCookieMaxAgeSec, secureCookie)
 	}
 
 	redirectURI := strings.TrimSpace(cfg.RedirectURL)
@@ -187,7 +276,7 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 		return
 	}
 
-	authURL, err := buildOIDCAuthorizeURL(cfg, state, nonce, codeChallenge, redirectURI)
+	authURL, err := buildOIDCAuthorizeURL(cfg, state, nonce, codeChallenge, redirectURI, prompt)
 	if err != nil {
 		response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_BUILD_URL_FAILED", "failed to build oauth authorization url").WithCause(err))
 		return
@@ -196,10 +285,20 @@ func (h *AuthHandler) OIDCOAuthStart(c *gin.Context) {
 	respondOAuthStart(c, authURL)
 }
 
-// OIDCOAuthCallback 处理 OIDC 回调：校验 id_token、创建/登录用户并重定向到前端。
+// OIDCOAuthCallback 处理 OIDC 回调：校验 id_token、创建/登录用户并重定向到前端（老前端入口）。
 // GET /api/v1/auth/oauth/oidc/callback?code=...&state=...
 func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
-	cfg, cfgErr := h.getOIDCOAuthConfig(c.Request.Context())
+	h.oidcOAuthCallback(c, h.oidcMainRouteVariant())
+}
+
+// OIDCOAuthConsoleCallback 处理新前端（console）的 OIDC 回调。
+// GET /api/v1/auth/oauth/oidc-console/callback?code=...&state=...
+func (h *AuthHandler) OIDCOAuthConsoleCallback(c *gin.Context) {
+	h.oidcOAuthCallback(c, h.oidcConsoleRouteVariant())
+}
+
+func (h *AuthHandler) oidcOAuthCallback(c *gin.Context, v oidcRouteVariant) {
+	cfg, cfgErr := v.config(c.Request.Context())
 	if cfgErr != nil {
 		response.ErrorFrom(c, cfgErr)
 		return
@@ -210,8 +309,23 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		frontendCallback = oidcOAuthDefaultFrontendCB
 	}
 
+	// 静默标记在 provider error 早退分支之前读取：login_required 等错误不走
+	// 下方的 cookie 清理链路，需要在这里手动清掉并带上回退信息。
+	silentFallback := ""
+	if v.silentCookie != "" {
+		if raw, err := readCookieDecoded(c, v.silentCookie); err == nil {
+			silentFallback = sanitizeFrontendRedirectPath(raw)
+		}
+	}
+	failOAuth := func(code string, message string, description string) {
+		redirectOAuthErrorSilentAware(c, frontendCallback, silentFallback, code, message, description)
+	}
+
 	if providerErr := strings.TrimSpace(c.Query("error")); providerErr != "" {
-		redirectOAuthError(c, frontendCallback, "provider_error", providerErr, c.Query("error_description"))
+		if v.silentCookie != "" {
+			oidcClearCookie(c, v.cookiePath, v.silentCookie, isRequestHTTPS(c))
+		}
+		failOAuth("provider_error", providerErr, c.Query("error_description"))
 		return
 	}
 
@@ -224,55 +338,63 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 
 	secureCookie := isRequestHTTPS(c)
 	defer func() {
-		oidcClearCookie(c, oidcOAuthStateCookieName, secureCookie)
-		oidcClearCookie(c, oidcOAuthVerifierCookie, secureCookie)
-		oidcClearCookie(c, oidcOAuthRedirectCookie, secureCookie)
-		oidcClearCookie(c, oidcOAuthNonceCookie, secureCookie)
-		oidcClearCookie(c, oidcOAuthIntentCookieName, secureCookie)
-		oidcClearCookie(c, oidcOAuthBindUserCookieName, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.stateCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.verifierCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.redirectCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.nonceCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.intentCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.bindUserCookie, secureCookie)
+		oidcClearCookie(c, v.cookiePath, v.affiliateCookie, secureCookie)
+		if v.silentCookie != "" {
+			oidcClearCookie(c, v.cookiePath, v.silentCookie, secureCookie)
+		}
 		clearOAuthPromoCodeCookie(c, secureCookie)
 	}()
 
-	expectedState, err := readCookieDecoded(c, oidcOAuthStateCookieName)
+	expectedState, err := readCookieDecoded(c, v.stateCookie)
 	if err != nil || expectedState == "" || state != expectedState {
-		redirectOAuthError(c, frontendCallback, "invalid_state", "invalid oauth state", "")
+		failOAuth("invalid_state", "invalid oauth state", "")
 		return
 	}
 
-	redirectTo, _ := readCookieDecoded(c, oidcOAuthRedirectCookie)
+	redirectTo, _ := readCookieDecoded(c, v.redirectCookie)
 	redirectTo = sanitizeFrontendRedirectPath(redirectTo)
 	if redirectTo == "" {
-		redirectTo = oidcOAuthDefaultRedirectTo
+		redirectTo = v.defaultRedirectTo
 	}
 	browserSessionKey, _ := readOAuthPendingBrowserCookie(c)
 	if strings.TrimSpace(browserSessionKey) == "" {
-		redirectOAuthError(c, frontendCallback, "missing_browser_session", "missing oauth browser session", "")
+		failOAuth("missing_browser_session", "missing oauth browser session", "")
 		return
 	}
-	intent, _ := readCookieDecoded(c, oidcOAuthIntentCookieName)
+	intent, _ := readCookieDecoded(c, v.intentCookie)
 	intent = normalizeOAuthIntent(intent)
+	affiliateCode := ""
+	if raw, err := readCookieDecoded(c, v.affiliateCookie); err == nil {
+		affiliateCode = strings.TrimSpace(raw)
+	}
 
 	codeVerifier := ""
 	if cfg.UsePKCE {
-		codeVerifier, _ = readCookieDecoded(c, oidcOAuthVerifierCookie)
+		codeVerifier, _ = readCookieDecoded(c, v.verifierCookie)
 		if codeVerifier == "" {
-			redirectOAuthError(c, frontendCallback, "missing_verifier", "missing pkce verifier", "")
+			failOAuth("missing_verifier", "missing pkce verifier", "")
 			return
 		}
 	}
 
 	expectedNonce := ""
 	if cfg.ValidateIDToken {
-		expectedNonce, _ = readCookieDecoded(c, oidcOAuthNonceCookie)
+		expectedNonce, _ = readCookieDecoded(c, v.nonceCookie)
 		if expectedNonce == "" {
-			redirectOAuthError(c, frontendCallback, "missing_nonce", "missing oauth nonce", "")
+			failOAuth("missing_nonce", "missing oauth nonce", "")
 			return
 		}
 	}
 
 	redirectURI := strings.TrimSpace(cfg.RedirectURL)
 	if redirectURI == "" {
-		redirectOAuthError(c, frontendCallback, "config_error", "oauth redirect url not configured", "")
+		failOAuth("config_error", "oauth redirect url not configured", "")
 		return
 	}
 
@@ -293,21 +415,21 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 			log.Printf("[OIDC OAuth] token exchange failed: %v", err)
 			description = err.Error()
 		}
-		redirectOAuthError(c, frontendCallback, "token_exchange_failed", "failed to exchange oauth code", singleLine(description))
+		failOAuth("token_exchange_failed", "failed to exchange oauth code", singleLine(description))
 		return
 	}
 
 	var idClaims *oidcIDTokenClaims
 	if cfg.ValidateIDToken {
 		if strings.TrimSpace(tokenResp.IDToken) == "" {
-			redirectOAuthError(c, frontendCallback, "missing_id_token", "missing id_token", "")
+			failOAuth("missing_id_token", "missing id_token", "")
 			return
 		}
 
 		idClaims, err = oidcParseAndValidateIDToken(c.Request.Context(), cfg, tokenResp.IDToken, expectedNonce)
 		if err != nil {
 			log.Printf("[OIDC OAuth] id_token validation failed: %v", err)
-			redirectOAuthError(c, frontendCallback, "invalid_id_token", "failed to validate id_token", "")
+			failOAuth("invalid_id_token", "failed to validate id_token", "")
 			return
 		}
 	}
@@ -315,7 +437,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 	userInfoClaims, err := oidcFetchUserInfo(c.Request.Context(), cfg, tokenResp)
 	if err != nil {
 		log.Printf("[OIDC OAuth] userinfo fetch failed: %v", err)
-		redirectOAuthError(c, frontendCallback, "userinfo_failed", "failed to fetch user info", "")
+		failOAuth("userinfo_failed", "failed to fetch user info", "")
 		return
 	}
 
@@ -327,7 +449,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		subject = strings.TrimSpace(userInfoClaims.Subject)
 	}
 	if subject == "" {
-		redirectOAuthError(c, frontendCallback, "missing_subject", "missing subject claim", "")
+		failOAuth("missing_subject", "missing subject claim", "")
 		return
 	}
 	issuer := ""
@@ -338,7 +460,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		issuer = strings.TrimSpace(cfg.IssuerURL)
 	}
 	if issuer == "" {
-		redirectOAuthError(c, frontendCallback, "missing_issuer", "missing issuer claim", "")
+		failOAuth("missing_issuer", "missing issuer claim", "")
 		return
 	}
 
@@ -347,7 +469,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		emailVerified = idClaims.EmailVerified
 	}
 	if idClaims != nil && userInfoClaims.Subject != "" && idClaims.Subject != "" && strings.TrimSpace(userInfoClaims.Subject) != strings.TrimSpace(idClaims.Subject) {
-		redirectOAuthError(c, frontendCallback, "subject_mismatch", "userinfo subject does not match id_token", "")
+		failOAuth("subject_mismatch", "userinfo subject does not match id_token", "")
 		return
 	}
 
@@ -396,10 +518,13 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 	if compatEmail != "" && !strings.EqualFold(strings.TrimSpace(compatEmail), strings.TrimSpace(email)) {
 		upstreamClaims["compat_email"] = compatEmail
 	}
+	if affiliateCode != "" {
+		upstreamClaims["aff_code"] = affiliateCode
+	}
 	if intent == oauthIntentBindCurrentUser {
-		targetUserID, err := h.readOAuthBindUserIDFromCookie(c, oidcOAuthBindUserCookieName)
+		targetUserID, err := h.readOAuthBindUserIDFromCookie(c, v.bindUserCookie)
 		if err != nil {
-			redirectOAuthError(c, frontendCallback, "invalid_state", "invalid oauth bind target", "")
+			failOAuth("invalid_state", "invalid oauth bind target", "")
 			return
 		}
 		if err := h.createOAuthPendingSession(c, oauthPendingSessionPayload{
@@ -414,7 +539,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 				"redirect": redirectTo,
 			},
 		}); err != nil {
-			redirectOAuthError(c, frontendCallback, "session_error", "failed to continue oauth bind", "")
+			failOAuth("session_error", "failed to continue oauth bind", "")
 			return
 		}
 		redirectToFrontendCallback(c, frontendCallback)
@@ -423,7 +548,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 
 	existingIdentityUser, err := h.findOAuthIdentityUser(c.Request.Context(), identityRef)
 	if err != nil {
-		redirectOAuthError(c, frontendCallback, "session_error", infraerrors.Reason(err), infraerrors.Message(err))
+		failOAuth("session_error", infraerrors.Reason(err), infraerrors.Message(err))
 		return
 	}
 	if existingIdentityUser != nil {
@@ -439,7 +564,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 				"redirect": redirectTo,
 			},
 		}); err != nil {
-			redirectOAuthError(c, frontendCallback, "session_error", "failed to continue oauth login", "")
+			failOAuth("session_error", "failed to continue oauth login", "")
 			return
 		}
 		redirectToFrontendCallback(c, frontendCallback)
@@ -448,13 +573,13 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 
 	compatEmailUser, err := h.findOIDCCompatEmailUser(c.Request.Context(), compatEmail)
 	if err != nil {
-		redirectOAuthError(c, frontendCallback, "session_error", infraerrors.Reason(err), infraerrors.Message(err))
+		failOAuth("session_error", infraerrors.Reason(err), infraerrors.Message(err))
 		return
 	}
 
 	if cfg.RequireEmailVerified {
 		if emailVerified == nil || !*emailVerified {
-			redirectOAuthError(c, frontendCallback, "email_not_verified", "email is not verified", "")
+			failOAuth("email_not_verified", "email is not verified", "")
 			return
 		}
 	}
@@ -467,11 +592,13 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		if handled := h.tryOIDCVerifiedEmailFastPath(
 			c,
 			frontendCallback,
+			silentFallback,
 			redirectTo,
 			identityRef,
 			compatEmail,
 			username,
 			upstreamClaims,
+			affiliateCode,
 		); handled {
 			return
 		}
@@ -490,7 +617,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 			compatEmailUser,
 			true,
 		); err != nil {
-			redirectOAuthError(c, frontendCallback, "session_error", "failed to continue oauth login", "")
+			failOAuth("session_error", "failed to continue oauth login", "")
 			return
 		}
 		redirectToFrontendCallback(c, frontendCallback)
@@ -509,7 +636,7 @@ func (h *AuthHandler) OIDCOAuthCallback(c *gin.Context) {
 		compatEmailUser,
 		h.isForceEmailOnThirdPartySignup(c.Request.Context()),
 	); err != nil {
-		redirectOAuthError(c, frontendCallback, "session_error", "failed to continue oauth login", "")
+		failOAuth("session_error", "failed to continue oauth login", "")
 		return
 	}
 	redirectToFrontendCallback(c, frontendCallback)
@@ -566,9 +693,12 @@ func (h *AuthHandler) createOIDCOAuthChoicePendingSession(
 		"resolved_email":            canonicalEmail,
 		"existing_account_email":    "",
 		"existing_account_bindable": false,
-		"create_account_allowed":    true,
+		"create_account_allowed":    h.oauthCreateAccountAllowed(c.Request.Context()),
 		"force_email_on_signup":     forceEmailOnSignup,
 		"choice_reason":             "third_party_signup",
+		// pending 建号端点（RegisterOAuthEmailAccount）恒要求本地邮箱验证码，
+		// 与全局 email_verify_enabled 无关；显式告知前端渲染验证码输入。
+		"email_verification_required": true,
 	}
 	if strings.TrimSpace(compatEmail) != "" {
 		completionResponse["compat_email"] = strings.TrimSpace(compatEmail)
@@ -936,7 +1066,7 @@ func getGJSONBool(body string, path string) (bool, bool) {
 	return res.Bool(), true
 }
 
-func buildOIDCAuthorizeURL(cfg config.OIDCConnectConfig, state, nonce, codeChallenge, redirectURI string) (string, error) {
+func buildOIDCAuthorizeURL(cfg config.OIDCConnectConfig, state, nonce, codeChallenge, redirectURI, prompt string) (string, error) {
 	u, err := url.Parse(cfg.AuthorizeURL)
 	if err != nil {
 		return "", fmt.Errorf("parse authorize_url: %w", err)
@@ -957,12 +1087,23 @@ func buildOIDCAuthorizeURL(cfg config.OIDCConnectConfig, state, nonce, codeChall
 		q.Set("code_challenge", codeChallenge)
 		q.Set("code_challenge_method", "S256")
 	}
+	if strings.TrimSpace(prompt) != "" {
+		q.Set("prompt", prompt)
+	}
 
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
 
 func oidcParseAndValidateIDToken(ctx context.Context, cfg config.OIDCConnectConfig, idToken string, expectedNonce string) (*oidcIDTokenClaims, error) {
+	return oidcParseAndValidateIDTokenWithAudiences(ctx, cfg, idToken, expectedNonce, []string{cfg.ClientID})
+}
+
+// oidcParseAndValidateIDTokenWithAudiences 在标准验签/issuer/nonce 校验之上，
+// 允许指定一组可接受的 client（如 token-exchange 的 主Client ∪ allowlist，
+// 服务原生客户端同 realm 独立 Client 接入）。clients 只有一个时与旧行为
+// 完全一致（库级 aud 校验 + 多 aud 时 azp 必须等于该 client）。
+func oidcParseAndValidateIDTokenWithAudiences(ctx context.Context, cfg config.OIDCConnectConfig, idToken string, expectedNonce string, allowedClients []string) (*oidcIDTokenClaims, error) {
 	idToken = strings.TrimSpace(idToken)
 	if idToken == "" {
 		return nil, errors.New("missing id_token")
@@ -979,6 +1120,26 @@ func oidcParseAndValidateIDToken(ctx context.Context, cfg config.OIDCConnectConf
 	leeway := time.Duration(cfg.ClockSkewSeconds) * time.Second
 	claims := &oidcIDTokenClaims{}
 
+	clients := make([]string, 0, len(allowedClients))
+	for _, clientID := range allowedClients {
+		if trimmed := strings.TrimSpace(clientID); trimmed != "" {
+			clients = append(clients, trimmed)
+		}
+	}
+	if len(clients) == 0 {
+		clients = []string{strings.TrimSpace(cfg.ClientID)}
+	}
+
+	parserOptions := []jwt.ParserOption{
+		jwt.WithValidMethods(allowed),
+		jwt.WithIssuer(cfg.IssuerURL),
+		jwt.WithLeeway(leeway),
+	}
+	// jwt.WithAudience 只接受单个期望值；多 client 时在解析后做交集校验。
+	if len(clients) == 1 {
+		parserOptions = append(parserOptions, jwt.WithAudience(clients[0]))
+	}
+
 	parsed, err := jwt.ParseWithClaims(
 		idToken,
 		claims,
@@ -990,10 +1151,7 @@ func oidcParseAndValidateIDToken(ctx context.Context, cfg config.OIDCConnectConf
 			kid, _ := token.Header["kid"].(string)
 			return oidcFindPublicKey(jwks, strings.TrimSpace(kid), alg)
 		},
-		jwt.WithValidMethods(allowed),
-		jwt.WithAudience(cfg.ClientID),
-		jwt.WithIssuer(cfg.IssuerURL),
-		jwt.WithLeeway(leeway),
+		parserOptions...,
 	)
 	if err != nil {
 		return nil, err
@@ -1007,12 +1165,59 @@ func oidcParseAndValidateIDToken(ctx context.Context, cfg config.OIDCConnectConf
 	if expectedNonce != "" && strings.TrimSpace(claims.Nonce) != strings.TrimSpace(expectedNonce) {
 		return nil, errors.New("id_token nonce mismatch")
 	}
+	if len(clients) > 1 {
+		if len(claims.Audience) == 0 || !oidcAudienceContainsAny(claims.Audience, clients) {
+			return nil, errors.New("id_token audience mismatch")
+		}
+	}
 	if len(claims.Audience) > 1 {
-		if strings.TrimSpace(claims.Azp) == "" || strings.TrimSpace(claims.Azp) != strings.TrimSpace(cfg.ClientID) {
+		authorizedParty := strings.TrimSpace(claims.Azp)
+		if authorizedParty == "" || !oidcClientIDInList(authorizedParty, clients) {
 			return nil, errors.New("id_token azp mismatch")
 		}
 	}
 	return claims, nil
+}
+
+// oidcAudienceContainsAny 判断 token 的 aud 数组是否包含允许集合中的任一 client。
+func oidcAudienceContainsAny(audiences jwt.ClaimStrings, allowed []string) bool {
+	for _, audience := range audiences {
+		if oidcClientIDInList(string(audience), allowed) {
+			return true
+		}
+	}
+	return false
+}
+
+// oidcClientIDInList 大小写不敏感地判断 client 是否在列表内。
+func oidcClientIDInList(clientID string, allowed []string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(clientID))
+	if normalized == "" {
+		return false
+	}
+	for _, candidate := range allowed {
+		if normalized == strings.ToLower(strings.TrimSpace(candidate)) {
+			return true
+		}
+	}
+	return false
+}
+
+// oidcTokenExchangeAllowedClients 返回 token-exchange 可接受的 client 集合：
+// 主 ClientID + 管理后台 allowlist（原生客户端同 realm 独立 Client）。
+func oidcTokenExchangeAllowedClients(cfg config.OIDCConnectConfig) []string {
+	clients := make([]string, 0, len(cfg.TokenExchangeAllowedClients)+1)
+	clients = append(clients, cfg.ClientID)
+	clients = append(clients, cfg.TokenExchangeAllowedClients...)
+	return clients
+}
+
+// oidcTokenExchangeClientAllowed 判定 id_token 的 azp/aud 是否在 token-exchange
+// 允许的 client 集合内：主 ClientID 恒通过；TokenExchangeAllowedClients 为管理
+// 后台显式登记的额外原生客户端（同 realm 独立 Client）。空 allowlist 时行为
+// 等同仅主 client，保持向后兼容。
+func oidcTokenExchangeClientAllowed(authorizedParty string, cfg config.OIDCConnectConfig) bool {
+	return oidcClientIDInList(authorizedParty, oidcTokenExchangeAllowedClients(cfg))
 }
 
 func oidcAllowedSigningAlgs(raw string) []string {
@@ -1180,6 +1385,25 @@ func oidcIdentityKey(issuer, subject string) string {
 	return issuer + "\x1f" + subject
 }
 
+// redirectOAuthErrorSilentAware 在常规 OAuth 错误重定向之上支持静默登录回退：
+// silentFallback 非空（本次授权由 prompt=none 发起）时追加 silent=1 与 fallback，
+// 前端回调据此不展示错误 UI，直接回到入口页。
+func redirectOAuthErrorSilentAware(c *gin.Context, frontendCallback string, silentFallback string, code string, message string, description string) {
+	fragment := url.Values{}
+	fragment.Set("error", truncateFragmentValue(code))
+	if strings.TrimSpace(message) != "" {
+		fragment.Set("error_message", truncateFragmentValue(message))
+	}
+	if strings.TrimSpace(description) != "" {
+		fragment.Set("error_description", truncateFragmentValue(description))
+	}
+	if strings.TrimSpace(silentFallback) != "" {
+		fragment.Set("silent", "1")
+		fragment.Set("fallback", truncateFragmentValue(silentFallback))
+	}
+	redirectWithFragment(c, frontendCallback, fragment)
+}
+
 func oidcSyntheticEmailFromIdentityKey(identityKey string) string {
 	identityKey = strings.TrimSpace(identityKey)
 	if identityKey == "" {
@@ -1198,11 +1422,11 @@ func oidcFallbackUsername(subject string) string {
 	return "oidc_" + hex.EncodeToString(sum[:])[:12]
 }
 
-func oidcSetCookie(c *gin.Context, name, value string, maxAgeSec int, secure bool) {
+func oidcSetCookie(c *gin.Context, path, name, value string, maxAgeSec int, secure bool) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     name,
 		Value:    value,
-		Path:     oidcOAuthCookiePath,
+		Path:     path,
 		MaxAge:   maxAgeSec,
 		HttpOnly: true,
 		Secure:   secure,
@@ -1210,11 +1434,11 @@ func oidcSetCookie(c *gin.Context, name, value string, maxAgeSec int, secure boo
 	})
 }
 
-func oidcClearCookie(c *gin.Context, name string, secure bool) {
+func oidcClearCookie(c *gin.Context, path, name string, secure bool) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name:     name,
 		Value:    "",
-		Path:     oidcOAuthCookiePath,
+		Path:     path,
 		MaxAge:   -1,
 		HttpOnly: true,
 		Secure:   secure,
@@ -1227,11 +1451,13 @@ func oidcClearCookie(c *gin.Context, name string, secure bool) {
 func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 	c *gin.Context,
 	frontendCallback string,
+	silentFallback string,
 	redirectTo string,
 	identity service.PendingAuthIdentityKey,
 	compatEmail string,
 	username string,
 	upstreamClaims map[string]any,
+	affiliateCode string,
 ) bool {
 	if h == nil || h.authService == nil || h.settingSvc == nil {
 		return false
@@ -1247,7 +1473,7 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 		log.Printf("[OIDC OAuth] verified-email fast path blocked by backend mode: reason=%s", infraerrors.Reason(err))
 		clearOAuthPendingSessionCookie(c, isRequestHTTPS(c))
 		clearOAuthPendingBrowserCookie(c, isRequestHTTPS(c))
-		redirectOAuthError(c, frontendCallback, "login_blocked", infraerrors.Reason(err), infraerrors.Message(err))
+		redirectOAuthErrorSilentAware(c, frontendCallback, silentFallback, "login_blocked", infraerrors.Reason(err), infraerrors.Message(err))
 		return true
 	}
 
@@ -1275,12 +1501,18 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 		ctx,
 		input,
 		"",
-		"",
+		strings.TrimSpace(affiliateCode),
 		readOAuthPromoCode(c),
 	)
 	if err != nil {
 		log.Printf("[OIDC OAuth] verified-email fast path skipped: reason=%s", infraerrors.Reason(err))
 		return false
+	}
+
+	if strings.EqualFold(strings.TrimSpace(identity.ProviderType), "oidc") {
+		h.oidcSyncAsync(strings.TrimSpace(strings.ToLower(input.Email)), func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+			svc.CheckDrift(ctx, email)
+		})
 	}
 
 	fragment := url.Values{}
@@ -1293,4 +1525,156 @@ func (h *AuthHandler) tryOIDCVerifiedEmailFastPath(
 	clearOAuthPendingBrowserCookie(c, isRequestHTTPS(c))
 	redirectWithFragment(c, frontendCallback, fragment)
 	return true
+}
+
+type oidcTokenExchangeRequest struct {
+	IDToken string `json:"id_token" binding:"required"`
+}
+
+// OIDCTokenExchange 用上游 id_token 换取本站会话 token（供 Mikiko App 等原生客户端使用，
+// 客户端本地完成 PKCE 授权码交换后只需把 id_token 交给本站做信任转移）。
+// POST /api/v1/auth/oauth/oidc/token-exchange
+func (h *AuthHandler) OIDCTokenExchange(c *gin.Context) {
+	var req oidcTokenExchangeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+
+	cfg, err := h.getOIDCOAuthConfig(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	// 端点自身强制校验签名；validate_id_token 未开启时 JWKS 可能缺省，按 discovery 补齐。
+	if strings.TrimSpace(cfg.JWKSURL) == "" {
+		jwksURL, metaErr := oidcDiscoveryJWKSURL(c.Request.Context(), strings.TrimSpace(cfg.DiscoveryURL))
+		if metaErr != nil || jwksURL == "" {
+			response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_CONFIG_INVALID", "oauth jwks url not configured"))
+			return
+		}
+		cfg.JWKSURL = jwksURL
+	}
+
+	claims, err := oidcParseAndValidateIDTokenWithAudiences(c.Request.Context(), cfg, req.IDToken, "", oidcTokenExchangeAllowedClients(cfg))
+	if err != nil {
+		response.ErrorFrom(c, infraerrors.Unauthorized("OAUTH_ID_TOKEN_INVALID", "id_token validation failed"))
+		return
+	}
+	// 受众校验：id_token 必须签发给本站配置的 client（azp 或 aud），或管理后台
+	// 显式登记的额外原生客户端（同 realm 独立 Client 接入）。
+	authorizedParty := strings.TrimSpace(claims.Azp)
+	if authorizedParty == "" && len(claims.Audience) > 0 {
+		authorizedParty = claims.Audience[0]
+	}
+	if !oidcTokenExchangeClientAllowed(authorizedParty, cfg) {
+		response.ErrorFrom(c, infraerrors.Unauthorized("OAUTH_ID_TOKEN_INVALID", "id_token audience mismatch"))
+		return
+	}
+
+	subject := strings.TrimSpace(claims.Subject)
+	if subject == "" {
+		response.ErrorFrom(c, infraerrors.Unauthorized("OAUTH_ID_TOKEN_INVALID", "missing subject claim"))
+		return
+	}
+	identityRef := service.PendingAuthIdentityKey{
+		ProviderType:    "oidc",
+		ProviderKey:     "oidc",
+		ProviderSubject: subject,
+	}
+
+	identityUser, err := h.findOAuthIdentityUser(c.Request.Context(), identityRef)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	var svcUser *service.User
+	if identityUser != nil {
+		svcUser = &service.User{ID: identityUser.ID, Email: identityUser.Email, Role: identityUser.Role, Status: identityUser.Status}
+	} else {
+		email := strings.TrimSpace(strings.ToLower(claims.Email))
+		emailVerified := claims.EmailVerified != nil && *claims.EmailVerified
+		if email == "" || !emailVerified {
+			// 未验证邮箱的首次登录必须走浏览器完成 choice/验证流程，不能凭 id_token 直接建号。
+			response.ErrorFrom(c, infraerrors.Forbidden("OAUTH_EMAIL_NOT_VERIFIED", "complete the first sign-in in the browser before using token exchange"))
+			return
+		}
+		affiliateCode := ""
+		if raw, err := readCookieDecoded(c, oidcOAuthAffiliateCookieName); err == nil {
+			affiliateCode = strings.TrimSpace(raw)
+		}
+		_, regUser, regErr := h.authService.LoginOrRegisterVerifiedEmailOAuthWithSignupCodes(
+			c.Request.Context(),
+			service.EmailOAuthIdentityInput{
+				ProviderType:    "oidc",
+				ProviderKey:     "oidc",
+				ProviderSubject: subject,
+				Email:           email,
+				EmailVerified:   true,
+				Username:        strings.TrimSpace(claims.PreferredUsername),
+				DisplayName:     strings.TrimSpace(claims.Name),
+			},
+			"", affiliateCode, "",
+		)
+		if regErr != nil {
+			response.ErrorFrom(c, regErr)
+			return
+		}
+		svcUser = &service.User{ID: regUser.ID, Email: regUser.Email, Role: regUser.Role, Status: regUser.Status}
+	}
+
+	if svcUser.Status != service.StatusActive {
+		response.ErrorFrom(c, infraerrors.Forbidden("USER_NOT_ACTIVE", "user is not active"))
+		return
+	}
+
+	// token 版本指纹 = email + password_hash：上面构造的是瘦对象（无 hash），
+	// 直接签发的 access token 在中间件指纹校验时必然 TOKEN_REVOKED。签发前
+	// 必须从 DB 加载完整用户。
+	fullUser, err := h.userService.GetByID(c.Request.Context(), svcUser.ID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if fullUser.Status != service.StatusActive {
+		response.ErrorFrom(c, infraerrors.Forbidden("USER_NOT_ACTIVE", "user is not active"))
+		return
+	}
+
+	if err := h.ensureBackendModeAllowsUser(c.Request.Context(), fullUser); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	h.authService.RecordSuccessfulLogin(c.Request.Context(), fullUser.ID)
+	h.oidcSyncAsync(fullUser.Email, func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+		svc.CheckDrift(ctx, email)
+	})
+
+	tokenPair, err := h.authService.GenerateTokenPair(c.Request.Context(), fullUser, "")
+	if err != nil {
+		response.InternalError(c, "Failed to generate token pair")
+		return
+	}
+	writeOAuthTokenPairResponse(c, tokenPair)
+}
+
+// oidcDiscoveryJWKSURL 拉取 discovery 文档并返回 jwks_uri。
+func oidcDiscoveryJWKSURL(ctx context.Context, discoveryURL string) (string, error) {
+	type discoveryDoc struct {
+		JWKSURI string `json:"jwks_uri"`
+	}
+	var doc discoveryDoc
+	resp, err := req.C().SetTimeout(15*time.Second).R().SetContext(ctx).
+		SetHeader("Accept", "application/json").
+		SetSuccessResult(&doc).
+		Get(discoveryURL)
+	if err != nil {
+		return "", fmt.Errorf("request discovery document: %w", err)
+	}
+	if !resp.IsSuccessState() {
+		return "", fmt.Errorf("discovery request failed: status=%d", resp.StatusCode)
+	}
+	return strings.TrimSpace(doc.JWKSURI), nil
 }

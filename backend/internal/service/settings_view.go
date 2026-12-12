@@ -12,7 +12,18 @@ func firstNonEmpty(values ...string) string {
 }
 
 type SystemSettings struct {
-	RegistrationEnabled                 bool
+	RegistrationEnabled           bool
+	OAuthSignupBypassRegistration bool
+	PasswordLoginDisabled         bool
+
+	// OIDC 账号同步（Keycloak）配置
+	OIDCUserSyncEnabled                 bool
+	OIDCDriftInvalidationEnabled        bool
+	OIDCUserSyncAdminURL                string
+	OIDCUserSyncRealm                   string
+	OIDCUserSyncClientID                string
+	OIDCUserSyncClientSecret            string
+	OIDCUserSyncClientSecretConfigured  bool
 	EmailVerifyEnabled                  bool
 	RegistrationEmailSuffixWhitelist    []string
 	RegistrationEmailDomainQuotaEnabled bool // 白名单非空时放行非白名单域名限量注册（默认关闭）
@@ -131,9 +142,19 @@ type SystemSettings struct {
 	OIDCConnectAllowedSigningAlgs     string
 	OIDCConnectClockSkewSeconds       int
 	OIDCConnectRequireEmailVerified   bool
+	OIDCConnectTokenExchangeClients   string
 	OIDCConnectUserInfoEmailPath      string
 	OIDCConnectUserInfoIDPath         string
 	OIDCConnectUserInfoUsernamePath   string
+
+	// 新前端（console）独立 OIDC 登录配置
+	OIDCConnectConsoleEnabled                bool
+	OIDCConnectConsoleProviderName           string
+	OIDCConnectConsoleClientID               string
+	OIDCConnectConsoleClientSecret           string
+	OIDCConnectConsoleClientSecretConfigured bool
+	OIDCConnectConsoleRedirectURL            string
+	OIDCConnectConsoleFrontendRedirectURL    string
 
 	// GitHub / Google 邮箱快捷登录
 	GitHubOAuthEnabled                bool
@@ -165,20 +186,28 @@ type SystemSettings struct {
 	CustomMenuItems             string // JSON array of custom menu items
 	CustomEndpoints             string // JSON array of custom endpoints
 
-	DefaultConcurrency           int
-	DefaultBalance               float64
-	RiskControlEnabled           bool
-	CyberSessionBlockEnabled     bool
-	CyberPolicyUserAllowlist     string
-	CyberSessionBlockTTLSeconds  int
-	AffiliateEnabled             bool
-	AffiliateRebateRate          float64
-	AffiliateRebateFreezeHours   int
-	AffiliateRebateDurationDays  int
-	AffiliateRebatePerInviteeCap float64
-	AdminRechargeRebateEnabled   bool
-	DefaultUserRPMLimit          int
-	DefaultSubscriptions         []DefaultSubscriptionSetting
+	DefaultConcurrency              int
+	DefaultBalance                  float64
+	RiskControlEnabled              bool
+	CyberSessionBlockEnabled        bool
+	CyberPolicyUserAllowlist        string
+	CyberSessionBlockTTLSeconds     int
+	AffiliateEnabled                bool
+	AffiliateRebateRate             float64
+	AffiliateRebateFreezeHours      int
+	AffiliateRebateDurationDays     int
+	AffiliateRebatePerInviteeCap    float64
+	AdminRechargeRebateEnabled      bool
+	AffiliateInviterSignupReward    float64
+	AffiliateInviterSignupRewardCap float64
+	AffiliateInviteeSignupReward    float64
+	RegionBlockEnabled              bool
+	RegionBlockFrontendEnabled      bool
+	RegionBlockAPIEnabled           bool
+	RegionBlockCodes                string
+	RegionBlockHeaders              string
+	DefaultUserRPMLimit             int
+	DefaultSubscriptions            []DefaultSubscriptionSetting
 
 	// Model fallback configuration
 	EnableModelFallback      bool   `json:"enable_model_fallback"`
@@ -368,21 +397,24 @@ type PublicSettings struct {
 	CustomMenuItems             string // JSON array of custom menu items
 	CustomEndpoints             string // JSON array of custom endpoints
 
-	LinuxDoOAuthEnabled      bool
-	DingTalkOAuthEnabled     bool
-	WeChatOAuthEnabled       bool
-	WeChatOAuthOpenEnabled   bool
-	WeChatOAuthMPEnabled     bool
-	WeChatOAuthMobileEnabled bool
-	BackendModeEnabled       bool
-	MCPEnabled               bool // 由部署配置 MCP_PUBLIC_URL 决定，不可在后台修改
-	PaymentEnabled           bool
-	PaymentBalanceDisabled   bool
-	OIDCOAuthEnabled         bool
-	OIDCOAuthProviderName    string
-	GitHubOAuthEnabled       bool
-	GoogleOAuthEnabled       bool
-	Version                  string
+	LinuxDoOAuthEnabled          bool
+	DingTalkOAuthEnabled         bool
+	WeChatOAuthEnabled           bool
+	WeChatOAuthOpenEnabled       bool
+	WeChatOAuthMPEnabled         bool
+	WeChatOAuthMobileEnabled     bool
+	BackendModeEnabled           bool
+	MCPEnabled                   bool // 由部署配置 MCP_PUBLIC_URL 决定，不可在后台修改
+	PaymentEnabled               bool
+	PaymentBalanceDisabled       bool
+	OIDCOAuthEnabled             bool
+	OIDCOAuthProviderName        string
+	OIDCConsoleOAuthEnabled      bool
+	OIDCConsoleOAuthProviderName string
+	PasswordLoginDisabled        bool
+	GitHubOAuthEnabled           bool
+	GoogleOAuthEnabled           bool
+	Version                      string
 
 	BalanceLowNotifyEnabled     bool
 	AccountQuotaNotifyEnabled   bool
@@ -421,6 +453,10 @@ type PublicSettings struct {
 
 	// 允许终端用户在用量页查看自己的失败请求
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	RegionBlockFrontendEnabled bool   `json:"region_block_frontend_enabled"`
+	RegionBlockFrontendBlocked bool   `json:"region_block_frontend_blocked"`
+	RegionBlockCurrentRegion   string `json:"region_block_current_region"`
 }
 
 type LoginAgreementDocument struct {

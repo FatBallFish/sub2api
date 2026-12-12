@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -33,7 +34,7 @@ const (
 	oauthPendingSessionCookiePath = "/api/v1/auth/oauth"
 	oauthPendingSessionCookieName = "oauth_pending_session"
 	oauthPromoCodeCookieName      = "oauth_promo_code"
-	oauthPendingCookieMaxAgeSec   = 10 * 60
+	oauthPendingCookieMaxAgeSec   = 60 * 60
 	oauthPendingChoiceStep        = "choose_account_action_required"
 
 	oauthCompletionResponseKey = "completion_response"
@@ -383,7 +384,20 @@ func ensurePendingOAuthCompleteRegistrationSession(session *dbent.PendingAuthSes
 	return nil
 }
 
-func buildLegacyCompleteRegistrationPendingResponse(
+// oauthCreateAccountAllowed reports whether the pending OAuth flow may create a
+// new local account: either open registration is enabled, or the dedicated
+// "OAuth signup bypass" switch lets authorized signups through while the public
+// registration entry stays hidden.
+func (h *AuthHandler) oauthCreateAccountAllowed(ctx context.Context) bool {
+	if h == nil || h.settingSvc == nil {
+		return true
+	}
+	return h.settingSvc.IsRegistrationEnabled(ctx) ||
+		h.settingSvc.IsOAuthSignupBypassRegistrationEnabled(ctx)
+}
+
+func (h *AuthHandler) buildLegacyCompleteRegistrationPendingResponse(
+	ctx context.Context,
 	session *dbent.PendingAuthSession,
 	forceEmailOnSignup bool,
 	emailVerificationRequired bool,
@@ -391,7 +405,7 @@ func buildLegacyCompleteRegistrationPendingResponse(
 	completionResponse := normalizePendingOAuthCompletionResponse(mergePendingCompletionResponse(session, map[string]any{
 		"step":                   oauthPendingChoiceStep,
 		"adoption_required":      true,
-		"create_account_allowed": true,
+		"create_account_allowed": h.oauthCreateAccountAllowed(ctx),
 		"force_email_on_signup":  forceEmailOnSignup,
 	}))
 
@@ -412,6 +426,11 @@ func buildLegacyCompleteRegistrationPendingResponse(
 		default:
 			completionResponse["choice_reason"] = "third_party_signup"
 		}
+	}
+	// 显式标志：OAuth 建号链路的验证码要求独立于全局 email_verify_enabled 开关，
+	// 前端凭该字段渲染验证码输入，避免与全局开关的显示不一致。
+	if _, exists := completionResponse["email_verification_required"]; !exists && emailVerificationRequired {
+		completionResponse["email_verification_required"] = true
 	}
 	return completionResponse
 }
@@ -447,7 +466,7 @@ func (h *AuthHandler) legacyCompleteRegistrationSessionStatus(
 		strings.TrimSpace(session.Intent),
 		strings.TrimSpace(session.ResolvedEmail),
 		nil,
-		buildLegacyCompleteRegistrationPendingResponse(session, forceEmailOnSignup, emailVerificationRequired),
+		h.buildLegacyCompleteRegistrationPendingResponse(c.Request.Context(), session, forceEmailOnSignup, emailVerificationRequired),
 	)
 	if err != nil {
 		return nil, false, infraerrors.InternalServer("PENDING_AUTH_SESSION_UPDATE_FAILED", "failed to update pending oauth session").WithCause(err)
@@ -565,7 +584,7 @@ func (h *AuthHandler) CreatePendingOAuthAccount(c *gin.Context) {
 func (h *AuthHandler) SendPendingOAuthVerifyCode(c *gin.Context) {
 	var req sendPendingOAuthVerifyCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -1511,12 +1530,12 @@ func clearOAuthLogoutCookies(c *gin.Context) {
 	clearCookie(c, linuxDoOAuthIntentCookieName, secureCookie)
 	clearCookie(c, linuxDoOAuthBindUserCookieName, secureCookie)
 
-	oidcClearCookie(c, oidcOAuthStateCookieName, secureCookie)
-	oidcClearCookie(c, oidcOAuthVerifierCookie, secureCookie)
-	oidcClearCookie(c, oidcOAuthRedirectCookie, secureCookie)
-	oidcClearCookie(c, oidcOAuthNonceCookie, secureCookie)
-	oidcClearCookie(c, oidcOAuthIntentCookieName, secureCookie)
-	oidcClearCookie(c, oidcOAuthBindUserCookieName, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthStateCookieName, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthVerifierCookie, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthRedirectCookie, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthNonceCookie, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthIntentCookieName, secureCookie)
+	oidcClearCookie(c, oidcOAuthCookiePath, oidcOAuthBindUserCookieName, secureCookie)
 
 	wechatClearCookie(c, wechatOAuthStateCookieName, secureCookie)
 	wechatClearCookie(c, wechatOAuthRedirectCookieName, secureCookie)
@@ -1623,7 +1642,7 @@ func writeOAuthTokenPairResponse(c *gin.Context, tokenPair *service.TokenPair) {
 func (h *AuthHandler) bindPendingOAuthLogin(c *gin.Context, provider string) {
 	var req bindPendingOAuthLoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -1683,6 +1702,11 @@ func (h *AuthHandler) bindPendingOAuthLogin(c *gin.Context, provider string) {
 	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 	// bindPendingOAuthLogin = 绑定已有账户登录，不动 users.username（用户已有自己的名字）
 	h.maybeSyncDingTalkAfterLogin(c.Request.Context(), session, user.ID)
+	if strings.EqualFold(strings.TrimSpace(session.ProviderType), "oidc") {
+		h.oidcSyncAsync(user.Email, func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+			svc.CheckDrift(ctx, email)
+		})
+	}
 	tokenPair, err := h.authService.GenerateTokenPair(c.Request.Context(), user, "")
 	if err != nil {
 		response.InternalError(c, "Failed to generate token pair")
@@ -1709,7 +1733,7 @@ func respondPendingOAuthBindingApplyError(c *gin.Context, err error) {
 func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string) {
 	var req createPendingOAuthAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -1774,6 +1798,12 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 		strings.TrimSpace(req.InvitationCode),
 		strings.TrimSpace(session.ProviderType),
 	)
+	if err == nil {
+		// pending 创建账号成功：当场同步到 OIDC（建号+设密码）。
+		h.oidcSyncAsync(strings.ToLower(strings.TrimSpace(email)), func(ctx context.Context, svc *service.OIDCUserSyncService, syncEmail string) {
+			svc.SyncLogin(ctx, syncEmail, req.Password)
+		})
+	}
 	if err != nil {
 		if errors.Is(err, service.ErrEmailExists) {
 			existingUser, lookupErr := findUserByNormalizedEmail(c.Request.Context(), client, email)
@@ -1841,12 +1871,18 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 		return
 	}
 
+	affCode := strings.TrimSpace(req.AffCode)
+	if affCode == "" {
+		// OIDC/GitHub/Google 的 start 已把邀请码写入 pending claims；前端未显式
+		// 回传时回落到 session 保存的值（与 email OAuth 完成路径一致）。
+		affCode = pendingSessionStringValue(session.UpstreamIdentityClaims, "aff_code")
+	}
 	if err := h.authService.FinalizeOAuthEmailAccount(
 		txCtx,
 		user,
 		strings.TrimSpace(req.InvitationCode),
 		strings.TrimSpace(session.ProviderType),
-		strings.TrimSpace(req.AffCode),
+		affCode,
 	); err != nil {
 		_ = tx.Rollback()
 		if rollbackCreatedUser(err) {
@@ -1889,8 +1925,43 @@ func (h *AuthHandler) createPendingOAuthAccount(c *gin.Context, provider string)
 	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 	// createPendingOAuthAccount = 注册新账户，需要把钉钉昵称同步到 users.username 作为初始值
 	h.maybeSyncDingTalkAfterRegistration(c.Request.Context(), session, user.ID)
+	if strings.EqualFold(strings.TrimSpace(session.ProviderType), "oidc") {
+		h.oidcSyncAsync(user.Email, func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+			svc.CheckDrift(ctx, email)
+		})
+	}
 	clearCookies()
 	writeOAuthTokenPairResponse(c, tokenPair)
+}
+
+// pendingExchangeReplayEntry 缓存已消费 session 的终态响应：
+// dev 环境的 React StrictMode 会并发发出两次 exchange，用户也可能在回调页刷新重放；
+// 一次性 session 被第一个请求消费后，后续请求凭同 sessionToken 在 TTL 内拿回同样结果。
+type pendingExchangeReplayEntry struct {
+	payload map[string]any
+	exp     time.Time
+}
+
+var pendingExchangeReplayCache sync.Map
+
+func rememberPendingExchangeReplay(sessionToken string, payload map[string]any) {
+	pendingExchangeReplayCache.Store(sessionToken, pendingExchangeReplayEntry{
+		payload: payload,
+		exp:     time.Now().Add(120 * time.Second),
+	})
+}
+
+func lookupPendingExchangeReplay(sessionToken string) (map[string]any, bool) {
+	v, ok := pendingExchangeReplayCache.Load(sessionToken)
+	if !ok {
+		return nil, false
+	}
+	entry, ok := v.(pendingExchangeReplayEntry)
+	if !ok || time.Now().After(entry.exp) {
+		pendingExchangeReplayCache.Delete(sessionToken)
+		return nil, false
+	}
+	return entry.payload, true
 }
 
 // ExchangePendingOAuthCompletion redeems a pending OAuth browser session into a frontend-safe payload.
@@ -1903,7 +1974,7 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 	}
 	adoptionDecision, err := bindOptionalOAuthAdoptionDecision(c)
 	if err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -1929,6 +2000,12 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 
 	session, err := svc.GetBrowserSession(c.Request.Context(), sessionToken, browserSessionKey)
 	if err != nil {
+		// session 可能刚被并发/重放请求消费：TTL 内返回同款终态响应。
+		if payload, ok := lookupPendingExchangeReplay(sessionToken); ok {
+			clearCookies()
+			response.Success(c, payload)
+			return
+		}
 		clearCookies()
 		response.ErrorFrom(c, err)
 		return
@@ -1945,6 +2022,11 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 		if _, exists := payload["redirect"]; !exists {
 			payload["redirect"] = session.RedirectTo
 		}
+	}
+	// 补齐 provider 标识：choice/注册补全等本地流程状态不含该字段，
+	// 前端依赖它渲染「完成 XX 注册」的 Provider 名称。
+	if _, exists := payload["provider"]; !exists {
+		payload["provider"] = strings.TrimSpace(session.ProviderType)
 	}
 	applySuggestedProfileToCompletionResponse(payload, session.UpstreamIdentityClaims)
 
@@ -2055,6 +2137,13 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 			return
 		}
 		h.authService.RecordSuccessfulLogin(c.Request.Context(), loginUser.ID)
+		// intent=login 的老身份自动登录也在此完成：补 drift 检测，OIDC 侧改密后
+		// 本地旧密码立即作废（异步执行，不阻塞发 token）。
+		if strings.EqualFold(strings.TrimSpace(session.ProviderType), "oidc") {
+			h.oidcSyncAsync(loginUser.Email, func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+				svc.CheckDrift(ctx, email)
+			})
+		}
 		payload["access_token"] = tokenPair.AccessToken
 		payload["refresh_token"] = tokenPair.RefreshToken
 		payload["expires_in"] = tokenPair.ExpiresIn
@@ -2062,5 +2151,13 @@ func (h *AuthHandler) ExchangePendingOAuthCompletion(c *gin.Context) {
 	}
 
 	clearCookies()
+	if _, issued := payload["access_token"]; issued {
+		rememberPendingExchangeReplay(sessionToken, payload)
+	}
+	// intent=bind_current_user 不发 token pair（用户本就有会话），
+	// 显式标记绑定结果让前端区分「绑定成功」与「需要继续交互/失败」。
+	if strings.EqualFold(strings.TrimSpace(session.Intent), oauthIntentBindCurrentUser) {
+		payload["auth_result"] = "identity_bound"
+	}
 	response.Success(c, payload)
 }

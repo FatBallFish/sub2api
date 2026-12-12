@@ -56,11 +56,19 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 	// 初始化默认设置
 	defaults := map[string]string{
 		SettingKeyRegistrationEnabled:                       "true",
+		SettingKeyOAuthSignupBypassRegistration:             "false",
+		SettingKeyPasswordLoginDisabled:                     "false",
 		SettingKeyEmailVerifyEnabled:                        "false",
+		SettingKeyOIDCUserSyncEnabled:                       "false",
+		SettingKeyOIDCDriftInvalidationEnabled:              "true",
 		SettingKeyRegistrationEmailSuffixWhitelist:          "[]",
+		SettingKeyOIDCUserSyncAdminURL:                      "",
 		SettingKeyRegistrationEmailDomainQuotaEnabled:       "false",
+		SettingKeyOIDCUserSyncRealm:                         "",
 		SettingKeyPromoCodeEnabled:                          "true", // 默认启用优惠码功能
+		SettingKeyOIDCUserSyncClientID:                      "",
 		SettingKeyLoginAgreementEnabled:                     "false",
+		SettingKeyOIDCUserSyncClientSecret:                  "",
 		SettingKeyLoginAgreementMode:                        defaultLoginAgreementMode,
 		SettingKeyLoginAgreementUpdatedAt:                   defaultLoginAgreementDate,
 		SettingKeyLoginAgreementDocuments:                   loginAgreementDocumentsJSON,
@@ -120,15 +128,25 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		SettingKeyOIDCConnectAllowedSigningAlgs:             "RS256,ES256,PS256",
 		SettingKeyOIDCConnectClockSkewSeconds:               "120",
 		SettingKeyOIDCConnectRequireEmailVerified:           "false",
+		SettingKeyOIDCConnectTokenExchangeAllowedClients:    "",
 		SettingKeyOIDCConnectUserInfoEmailPath:              "",
 		SettingKeyOIDCConnectUserInfoIDPath:                 "",
 		SettingKeyOIDCConnectUserInfoUsernamePath:           "",
+		SettingKeyOIDCConnectConsoleEnabled:                 "false",
+		SettingKeyOIDCConnectConsoleProviderName:            "",
+		SettingKeyOIDCConnectConsoleClientID:                "",
+		SettingKeyOIDCConnectConsoleClientSecret:            "",
+		SettingKeyOIDCConnectConsoleRedirectURL:             "",
+		SettingKeyOIDCConnectConsoleFrontendRedirectURL:     "/auth/oauth/callback",
 		SettingKeyDefaultConcurrency:                        strconv.Itoa(s.cfg.Default.UserConcurrency),
 		SettingKeyDefaultBalance:                            strconv.FormatFloat(s.cfg.Default.UserBalance, 'f', 8, 64),
 		SettingKeyAffiliateRebateRate:                       strconv.FormatFloat(AffiliateRebateRateDefault, 'f', 8, 64),
 		SettingKeyAffiliateRebateFreezeHours:                strconv.Itoa(AffiliateRebateFreezeHoursDefault),
 		SettingKeyAffiliateRebateDurationDays:               strconv.Itoa(AffiliateRebateDurationDaysDefault),
 		SettingKeyAffiliateRebatePerInviteeCap:              strconv.FormatFloat(AffiliateRebatePerInviteeCapDefault, 'f', 2, 64),
+		SettingKeyAffiliateInviterSignupReward:              strconv.FormatFloat(AffiliateInviterSignupRewardDefault, 'f', 2, 64),
+		SettingKeyAffiliateInviterSignupRewardCap:           strconv.FormatFloat(AffiliateInviterSignupRewardCapDefault, 'f', 2, 64),
+		SettingKeyAffiliateInviteeSignupReward:              strconv.FormatFloat(AffiliateInviteeSignupRewardDefault, 'f', 2, 64),
 		SettingKeyDefaultUserRPMLimit:                       "0",
 		SettingKeyDefaultSubscriptions:                      "[]",
 		SettingKeyAuthSourceDefaultEmailBalance:             "0",
@@ -214,6 +232,13 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		// Affiliate (邀请返利) feature (default disabled; opt-in)
 		SettingKeyAffiliateEnabled:              "false",
 		SettingKeyAffiliateAdminRechargeEnabled: strconv.FormatBool(AdminRechargeRebateEnabledDefault),
+
+		// Header-based region block (default disabled; configured by proxy country headers)
+		SettingKeyRegionBlockEnabled:         strconv.FormatBool(RegionBlockEnabledDefault),
+		SettingKeyRegionBlockFrontendEnabled: strconv.FormatBool(RegionBlockFrontendEnabledDefault),
+		SettingKeyRegionBlockAPIEnabled:      strconv.FormatBool(RegionBlockAPIEnabledDefault),
+		SettingKeyRegionBlockCodes:           RegionBlockCodesDefault,
+		SettingKeyRegionBlockHeaders:         RegionBlockHeadersDefault,
 
 		// 风控中心功能（默认关闭，显式启用）
 		SettingKeyRiskControlEnabled: "false",
@@ -320,6 +345,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	}
 	result := &SystemSettings{
 		RegistrationEnabled:                    settings[SettingKeyRegistrationEnabled] == "true",
+		OAuthSignupBypassRegistration:          settings[SettingKeyOAuthSignupBypassRegistration] == "true",
 		EmailVerifyEnabled:                     emailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:       ParseRegistrationEmailSuffixWhitelist(settings[SettingKeyRegistrationEmailSuffixWhitelist]),
 		RegistrationEmailDomainQuotaEnabled:    settings[SettingKeyRegistrationEmailDomainQuotaEnabled] == "true",
@@ -327,12 +353,20 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		PasswordResetEnabled:                   emailVerifyEnabled && settings[SettingKeyPasswordResetEnabled] == "true",
 		FrontendURL:                            settings[SettingKeyFrontendURL],
 		InvitationCodeEnabled:                  settings[SettingKeyInvitationCodeEnabled] == "true",
+		PasswordLoginDisabled:                  settings[SettingKeyPasswordLoginDisabled] == "true",
 		TotpEnabled:                            settings[SettingKeyTotpEnabled] == "true",
+		OIDCUserSyncEnabled:                    settings[SettingKeyOIDCUserSyncEnabled] == "true",
+		OIDCDriftInvalidationEnabled:           settings[SettingKeyOIDCDriftInvalidationEnabled] == "true",
 		PasskeyEnabled:                         s.passkeySettingEnabled(settings),
+		OIDCUserSyncAdminURL:                   strings.TrimSpace(settings[SettingKeyOIDCUserSyncAdminURL]),
 		SessionBindingEnabled:                  settings[SettingKeySessionBindingEnabled] == "true", // 默认关闭
-		StepUpEnabled:                          settings[SettingKeyStepUpEnabled] == "true",         // 默认关闭
+		OIDCUserSyncRealm:                      strings.TrimSpace(settings[SettingKeyOIDCUserSyncRealm]),
+		StepUpEnabled:                          settings[SettingKeyStepUpEnabled] == "true", // 默认关闭
+		OIDCUserSyncClientID:                   strings.TrimSpace(settings[SettingKeyOIDCUserSyncClientID]),
 		AuditLogRetentionDays:                  parseAuditLogRetentionDays(settings[SettingKeyAuditLogRetentionDays]),
+		OIDCUserSyncClientSecret:               strings.TrimSpace(settings[SettingKeyOIDCUserSyncClientSecret]),
 		LoginAgreementEnabled:                  settings[SettingKeyLoginAgreementEnabled] == "true",
+		OIDCUserSyncClientSecretConfigured:     strings.TrimSpace(settings[SettingKeyOIDCUserSyncClientSecret]) != "",
 		LoginAgreementMode:                     normalizeLoginAgreementMode(settings[SettingKeyLoginAgreementMode]),
 		LoginAgreementUpdatedAt:                loginAgreementUpdatedAt,
 		LoginAgreementDocuments:                loginAgreementDocuments,
@@ -423,6 +457,20 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		result.AffiliateRebatePerInviteeCap = perInviteeCap
 	}
 	result.AdminRechargeRebateEnabled = settings[SettingKeyAffiliateAdminRechargeEnabled] == "true"
+	if inviterSignupReward, err := strconv.ParseFloat(settings[SettingKeyAffiliateInviterSignupReward], 64); err == nil && inviterSignupReward >= 0 {
+		result.AffiliateInviterSignupReward = inviterSignupReward
+	}
+	if inviterSignupRewardCap, err := strconv.ParseFloat(settings[SettingKeyAffiliateInviterSignupRewardCap], 64); err == nil && inviterSignupRewardCap >= 0 {
+		result.AffiliateInviterSignupRewardCap = inviterSignupRewardCap
+	}
+	if inviteeSignupReward, err := strconv.ParseFloat(settings[SettingKeyAffiliateInviteeSignupReward], 64); err == nil && inviteeSignupReward >= 0 {
+		result.AffiliateInviteeSignupReward = inviteeSignupReward
+	}
+	result.RegionBlockEnabled = settings[SettingKeyRegionBlockEnabled] == "true"
+	result.RegionBlockFrontendEnabled = settings[SettingKeyRegionBlockFrontendEnabled] == "true"
+	result.RegionBlockAPIEnabled = settings[SettingKeyRegionBlockAPIEnabled] == "true"
+	result.RegionBlockCodes = strings.Join(parseCSVSetting(settings[SettingKeyRegionBlockCodes]), ",")
+	result.RegionBlockHeaders = normalizeCSVSetting(settings[SettingKeyRegionBlockHeaders], RegionBlockHeadersDefault)
 	result.DefaultSubscriptions = parseDefaultSubscriptions(settings[SettingKeyDefaultSubscriptions])
 
 	// 敏感信息直接返回，方便测试连接时使用
@@ -706,6 +754,11 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	} else {
 		result.OIDCConnectRequireEmailVerified = oidcBase.RequireEmailVerified
 	}
+	if raw, ok := settings[SettingKeyOIDCConnectTokenExchangeAllowedClients]; ok {
+		result.OIDCConnectTokenExchangeClients = strings.TrimSpace(raw)
+	} else if len(oidcBase.TokenExchangeAllowedClients) > 0 {
+		result.OIDCConnectTokenExchangeClients = strings.Join(oidcBase.TokenExchangeAllowedClients, ",")
+	}
 	if v, ok := settings[SettingKeyOIDCConnectUserInfoEmailPath]; ok {
 		result.OIDCConnectUserInfoEmailPath = strings.TrimSpace(v)
 	} else {
@@ -726,6 +779,23 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		result.OIDCConnectClientSecret = strings.TrimSpace(oidcBase.ClientSecret)
 	}
 	result.OIDCConnectClientSecretConfigured = result.OIDCConnectClientSecret != ""
+
+	// 新前端（console）独立 OIDC 配置：布尔默认关闭，其余字段空值即继承主配置。
+	if raw, ok := settings[SettingKeyOIDCConnectConsoleEnabled]; ok {
+		result.OIDCConnectConsoleEnabled = raw == "true"
+	}
+	result.OIDCConnectConsoleProviderName = strings.TrimSpace(settings[SettingKeyOIDCConnectConsoleProviderName])
+	result.OIDCConnectConsoleClientID = strings.TrimSpace(settings[SettingKeyOIDCConnectConsoleClientID])
+	result.OIDCConnectConsoleClientSecret = strings.TrimSpace(settings[SettingKeyOIDCConnectConsoleClientSecret])
+	result.OIDCConnectConsoleClientSecretConfigured = result.OIDCConnectConsoleClientSecret != ""
+	if v, ok := settings[SettingKeyOIDCConnectConsoleRedirectURL]; ok {
+		result.OIDCConnectConsoleRedirectURL = strings.TrimSpace(v)
+	}
+	if v, ok := settings[SettingKeyOIDCConnectConsoleFrontendRedirectURL]; ok && strings.TrimSpace(v) != "" {
+		result.OIDCConnectConsoleFrontendRedirectURL = strings.TrimSpace(v)
+	} else {
+		result.OIDCConnectConsoleFrontendRedirectURL = "/auth/oauth/callback"
+	}
 
 	gitHubEffective := s.effectiveEmailOAuthConfig(settings, "github")
 	result.GitHubOAuthEnabled = gitHubEffective.Enabled
@@ -838,6 +908,12 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 
 	// Affiliate (邀请返利) feature (default: disabled; strict true)
 	result.AffiliateEnabled = settings[SettingKeyAffiliateEnabled] == "true"
+
+	result.RegionBlockEnabled = settings[SettingKeyRegionBlockEnabled] == "true"
+	result.RegionBlockFrontendEnabled = settings[SettingKeyRegionBlockFrontendEnabled] == "true"
+	result.RegionBlockAPIEnabled = settings[SettingKeyRegionBlockAPIEnabled] == "true"
+	result.RegionBlockCodes = strings.Join(parseCSVSetting(settings[SettingKeyRegionBlockCodes]), ",")
+	result.RegionBlockHeaders = normalizeCSVSetting(settings[SettingKeyRegionBlockHeaders], RegionBlockHeadersDefault)
 
 	// 风控中心功能（默认关闭，严格 true 才启用）
 	result.RiskControlEnabled = settings[SettingKeyRiskControlEnabled] == "true"

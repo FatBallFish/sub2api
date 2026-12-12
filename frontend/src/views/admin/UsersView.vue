@@ -61,6 +61,25 @@
               />
             </div>
 
+            <!-- Auth Identity Filter (visible when enabled) -->
+            <div v-if="visibleFilters.has('authIdentity')" class="w-full sm:w-40">
+              <Select
+                v-model="filters.authIdentity"
+                :options="[
+                  { value: '', label: t('admin.users.authIdentityFilter.all') },
+                  { value: 'any', label: t('admin.users.authIdentityFilter.linked') },
+                  { value: 'none', label: t('admin.users.authIdentityFilter.notLinked') },
+                  { value: 'oidc', label: 'OIDC' },
+                  { value: 'github', label: 'GitHub' },
+                  { value: 'google', label: 'Google' },
+                  { value: 'linuxdo', label: 'LinuxDo' },
+                  { value: 'wechat', label: t('admin.users.authIdentityFilter.wechat') },
+                  { value: 'dingtalk', label: t('admin.users.authIdentityFilter.dingtalk') }
+                ]"
+                @change="applyFilter"
+              />
+            </div>
+
             <!-- API Key Group Filter (visible when enabled) -->
             <div v-if="visibleFilters.has('apiKeyGroup')" class="w-full sm:w-44">
               <Select
@@ -263,6 +282,17 @@
               {{ t('admin.users.bulkDelete.action', { count: selectedCount }) }}
             </button>
 
+            <button
+              v-if="selectedCount > 0"
+              class="btn btn-warning flex-1 md:flex-initial"
+              data-test="bulk-disable-users"
+              :disabled="bulkDisabling"
+              @click="bulkDisableIds = [...selectedIds]"
+            >
+              <Icon name="ban" size="md" class="mr-2" />
+              {{ t('admin.users.bulkDisable.action', { count: selectedCount }) }}
+            </button>
+
             <!-- Create User Button (full width on mobile, auto width on desktop) -->
             <button @click="showCreateModal = true" class="btn btn-primary flex-1 whitespace-nowrap md:flex-initial">
               <Icon name="plus" size="md" class="mr-2 shrink-0" />
@@ -305,6 +335,23 @@
 
           <template #cell-username="{ value }">
             <span class="text-sm text-gray-700 dark:text-gray-300">{{ value || '-' }}</span>
+          </template>
+
+          <template #cell-auth_identities="{ row }">
+            <div v-if="row.auth_identities?.length" class="flex max-w-xs flex-col gap-1">
+              <div
+                v-for="identity in row.auth_identities"
+                :key="`${identity.provider_type}:${identity.provider_subject}`"
+                class="flex items-center gap-1.5"
+                :title="identityTitle(identity)"
+              >
+                <span class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
+                  {{ identity.provider_type }}
+                </span>
+                <span class="font-mono text-xs text-gray-600 dark:text-gray-400">{{ shortSubject(identity.provider_subject) }}</span>
+              </div>
+            </div>
+            <span v-else class="text-sm text-gray-400">-</span>
           </template>
 
           <template #cell-notes="{ value }">
@@ -701,6 +748,15 @@
                 {{ t('admin.users.groups') }}
               </button>
 
+              <!-- Unbind Third-party Identities -->
+              <button
+                @click="openUnbindModal(user); closeActionMenu()"
+                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+              >
+                <Icon name="unlink" size="sm" class="text-gray-400" :stroke-width="2" />
+                {{ t('admin.users.unbindIdentities.title') }}
+              </button>
+
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
 
               <!-- Deposit -->
@@ -768,6 +824,68 @@
       @confirm="confirmBulkDelete"
       @cancel="bulkDeleteIds = []"
     />
+    <ConfirmDialog
+      :show="bulkDisableIds.length > 0"
+      :title="t('admin.users.bulkDisable.title')"
+      :message="t('admin.users.bulkDisable.confirm', { count: bulkDisableIds.length })"
+      :confirm-text="t('admin.users.bulkDisable.confirmAction')"
+      danger
+      @confirm="confirmBulkDisable"
+      @cancel="bulkDisableIds = []"
+    />
+    <!-- Unbind Third-party Identities Modal -->
+    <div
+      v-if="unbindTarget"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      @click.self="unbindTarget = null"
+    >
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-dark-800">
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+          {{ t('admin.users.unbindIdentities.title') }}
+        </h3>
+        <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ unbindTarget.email }}</p>
+
+        <div v-if="unbindIdentities.length === 0" class="mt-4 rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-500 dark:bg-dark-700/50 dark:text-dark-400">
+          {{ t('admin.users.unbindIdentities.empty') }}
+        </div>
+        <div v-else class="mt-4 space-y-2">
+          <div
+            v-for="identity in unbindIdentities"
+            :key="identity.id"
+            class="flex items-center justify-between gap-3 rounded-xl border border-gray-100 px-3 py-2 dark:border-dark-700"
+          >
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-primary-700 dark:bg-primary-900/30 dark:text-primary-300">
+                  {{ identity.provider_type }}
+                </span>
+                <span class="truncate font-mono text-xs text-gray-600 dark:text-gray-400" :title="identity.provider_subject">
+                  {{ identity.provider_subject.length > 22 ? identity.provider_subject.slice(0, 20) + '…' : identity.provider_subject }}
+                </span>
+              </div>
+              <div class="mt-0.5 truncate text-[10px] text-gray-400 dark:text-dark-500" :title="identity.provider_key">
+                {{ identity.provider_key }}
+              </div>
+            </div>
+            <button
+              :disabled="unbindLoadingId === identity.id"
+              @click="confirmUnbindIdentity(identity)"
+              class="shrink-0 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30"
+            >
+              {{ unbindLoadingId === identity.id ? '…' : t('admin.users.unbindIdentities.unbind') }}
+            </button>
+          </div>
+        </div>
+
+        <button
+          class="mt-5 h-10 w-full rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-dark-700 dark:text-gray-300 dark:hover:bg-dark-700"
+          @click="unbindTarget = null"
+        >
+          {{ t('common.close') }}
+        </button>
+      </div>
+    </div>
+
     <UserCreateModal :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <UserEditModal :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
     <BulkEditUserModal
@@ -792,6 +910,7 @@
 </template>
 
 <script setup lang="ts">
+import { extractI18nErrorMessage } from '@/utils/apiError'
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -802,7 +921,7 @@ import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
 import { adminAPI } from '@/api/admin'
-import type { AdminUser, AdminGroup, UserAttributeDefinition } from '@/types'
+import type { AdminUser, AdminAuthIdentity, AdminGroup, UserAttributeDefinition } from '@/types'
 import type { BatchUserUsageStats } from '@/api/admin/dashboard'
 import type { PlatformQuotaItem } from '@/api/admin/users'
 import type { Column } from '@/components/common/types'
@@ -884,6 +1003,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'email', label: t('admin.users.columns.user'), sortable: true },
   { key: 'id', label: t('admin.users.columns.id'), sortable: true },
   { key: 'username', label: t('admin.users.columns.username'), sortable: true },
+  { key: 'auth_identities', label: t('admin.users.columns.authIdentities'), sortable: false },
   { key: 'notes', label: t('admin.users.columns.notes'), sortable: false },
   // Dynamic attribute columns
   ...attributeColumns.value,
@@ -918,7 +1038,8 @@ const hiddenColumns = reactive<Set<string>>(new Set())
 const DEFAULT_HIDDEN_COLUMNS = [
   'notes', 'groups', 'subscriptions', 'usage', 'concurrency',
   'usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity',
-  'balance_platform_quota'
+  'balance_platform_quota',
+  'auth_identities'
 ]
 const REMOVED_COLUMNS = new Set(['last_login_at'])
 // 强制可见列：加载时会被强制移出 hiddenColumns，并在列设置 UI 上 disabled。
@@ -931,10 +1052,11 @@ const HIDDEN_COLUMNS_KEY = 'user-hidden-columns'
 // 并在 VERSION_NEW_HIDDEN_COLUMNS 中登记该版本新增的 key。
 // 这样老用户升级后这些新列会被自动隐藏一次，而不会影响他们对其它老列的偏好。
 const COLUMN_SETTINGS_VERSION_KEY = 'user-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 3
+const COLUMN_SETTINGS_VERSION = 4
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity'],
-  3: ['balance_platform_quota']
+  3: ['balance_platform_quota'],
+  4: ['auth_identities']
 }
 
 // Load saved column settings
@@ -1123,7 +1245,8 @@ const filters = reactive({
   role: '',
   status: '',
   group: '',  // group name for fuzzy match, '' = all
-  apiKeyGroup: null as number | null  // group id bound to the user's API keys, null = all
+  apiKeyGroup: null as number | null,  // group id bound to the user's API keys, null = all
+  authIdentity: ''  // 关联的三方登录：'' = all, any/none/具体 provider_type
 })
 const activeAttributeFilters = reactive<Record<number, string>>({})
 
@@ -1153,7 +1276,8 @@ const builtInFilters = computed(() => [
   { key: 'role', name: t('admin.users.columns.role'), type: 'select' as const },
   { key: 'status', name: t('admin.users.columns.status'), type: 'select' as const },
   { key: 'group', name: t('admin.users.authorizedGroupFilter'), type: 'select' as const },
-  { key: 'apiKeyGroup', name: t('admin.users.apiKeyGroupFilter'), type: 'select' as const }
+  { key: 'apiKeyGroup', name: t('admin.users.apiKeyGroupFilter'), type: 'select' as const },
+  { key: 'authIdentity', name: t('admin.users.authIdentityFilter.title'), type: 'select' as const }
 ])
 
 // Load saved filters from localStorage
@@ -1170,6 +1294,7 @@ const loadSavedFilters = () => {
     if (savedValues) {
       const parsed = JSON.parse(savedValues)
       if (parsed.role) filters.role = parsed.role
+      if (parsed.authIdentity) filters.authIdentity = parsed.authIdentity
       if (parsed.status) filters.status = parsed.status
       if (parsed.group) filters.group = parsed.group
       if (typeof parsed.apiKeyGroup === 'number') filters.apiKeyGroup = parsed.apiKeyGroup
@@ -1193,6 +1318,7 @@ const saveFiltersToStorage = () => {
       status: filters.status,
       group: filters.group,
       apiKeyGroup: filters.apiKeyGroup,
+      authIdentity: filters.authIdentity,
       attributes: activeAttributeFilters
     }
     localStorage.setItem(FILTER_VALUES_KEY, JSON.stringify(values))
@@ -1293,6 +1419,14 @@ const handleSelectedKeysUpdate = (keys: Array<string | number>) => {
 const getUserSelectionLabel = (user: AdminUser) =>
   t('admin.users.bulkLimits.selectUser', { email: user.email })
 
+const shortSubject = (subject: string) =>
+  subject.length > 12 ? `${subject.slice(0, 10)}…` : subject
+
+const identityTitle = (identity: AdminAuthIdentity) => {
+  const issuer = identity.issuer || identity.provider_key
+  return `${identity.provider_type} · ${identity.provider_subject}${issuer ? ` · ${issuer}` : ''}`
+}
+
 // User attribute definitions and values
 const attributeDefinitions = ref<UserAttributeDefinition[]>([])
 const userAttributeValues = ref<Record<number, Record<number, string>>>({})
@@ -1309,6 +1443,35 @@ const showBulkEditModal = ref(false)
 const showDeleteDialog = ref(false)
 const bulkDeleteIds = ref<number[]>([])
 const bulkDeleting = ref(false)
+const bulkDisableIds = ref<number[]>([])
+const bulkDisabling = ref(false)
+
+const unbindTarget = ref<AdminUser | null>(null)
+const unbindIdentities = computed(() => unbindTarget.value?.auth_identities ?? [])
+const unbindLoadingId = ref<number | null>(null)
+
+const openUnbindModal = (user: AdminUser) => {
+  unbindTarget.value = user
+}
+
+const confirmUnbindIdentity = async (identity: AdminAuthIdentity) => {
+  if (!unbindTarget.value || unbindLoadingId.value !== null) return
+  unbindLoadingId.value = identity.id
+  try {
+    await adminAPI.users.unbindAuthIdentity(unbindTarget.value.id, identity.id)
+    appStore.showSuccess(t('admin.users.unbindIdentities.success'))
+    if (unbindTarget.value) {
+      unbindTarget.value = {
+        ...unbindTarget.value,
+        auth_identities: (unbindTarget.value.auth_identities ?? []).filter(i => i.id !== identity.id)
+      }
+    }
+  } catch (error: any) {
+    appStore.showError(error.response?.data?.message || t('admin.users.unbindIdentities.failed'))
+  } finally {
+    unbindLoadingId.value = null
+  }
+}
 const showApiKeysModal = ref(false)
 const showAttributesModal = ref(false)
 const showPlatformQuotaModal = ref(false)
@@ -1570,9 +1733,11 @@ const loadUsers = async () => {
         search: searchQuery.value || undefined,
         group_name: filters.group || undefined,
         api_key_group_id: filters.apiKeyGroup ?? undefined,
+        auth_identity: filters.authIdentity || undefined,
         attributes: Object.keys(attrFilters).length > 0 ? attrFilters : undefined,
         // 始终请求 subscriptions：列隐藏时仍需用于 UserPlatformQuotaModal 的 active-subscription 警示 banner
         include_subscriptions: true,
+        include_auth_identities: true,
         sort_by: usageSort.value ? `${usageSort.value.key}_${usageSort.value.metric}` : sortState.sort_by,
         sort_order: usageSort.value?.order ?? sortState.sort_order
       },
@@ -1661,6 +1826,7 @@ const toggleBuiltInFilter = (key: string) => {
     if (key === 'status') filters.status = ''
     if (key === 'group') filters.group = ''
     if (key === 'apiKeyGroup') filters.apiKeyGroup = null
+    if (key === 'authIdentity') filters.authIdentity = ''
   } else {
     visibleFilters.add(key)
     if (key === 'group') loadAllGroups()
@@ -1725,7 +1891,7 @@ const handleToggleStatus = async (user: AdminUser) => {
       row.updated_at = updated.updated_at
     }
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.failedToToggle'))
+    appStore.showError(extractI18nErrorMessage(error, t, 'admin.users', t('admin.users.failedToToggle'), { preferMessage: false }))
     console.error('Error toggling user status:', error)
   }
 }
@@ -1777,7 +1943,7 @@ const confirmDelete = async () => {
     deletingUser.value = null
     loadUsers()
   } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.users.failedToDelete'))
+    appStore.showError(extractI18nErrorMessage(error, t, 'admin.users', t('admin.users.failedToDelete'), { preferMessage: false }))
     console.error('Error deleting user:', error)
   }
 }
@@ -1804,6 +1970,23 @@ const confirmBulkDelete = async () => {
   if (failed > 0) appStore.showError(t('admin.users.bulkDelete.failed', { count: failed }))
   await loadUsers()
   bulkDeleting.value = false
+}
+
+const confirmBulkDisable = async () => {
+  const ids = bulkDisableIds.value
+  bulkDisableIds.value = []
+  bulkDisabling.value = true
+  try {
+    const { affected } = await adminAPI.users.batchUpdateStatus({ user_ids: ids, status: 'disabled' })
+    removeSelectedIds(ids)
+    appStore.showSuccess(t('admin.users.bulkDisable.success', { count: affected }))
+    await loadUsers()
+  } catch (error: any) {
+    appStore.showError(extractI18nErrorMessage(error, t, 'admin.users.bulkDisable', t('admin.users.bulkDisable.failed'), { preferMessage: false }))
+    console.error('Error disabling users:', error)
+  } finally {
+    bulkDisabling.value = false
+  }
 }
 
 const handleDeposit = (user: AdminUser) => {

@@ -34,9 +34,15 @@ describe('OAuth login sections', () => {
 
     await wrapper.get('button').trigger('click')
 
+    // OIDC also puts the affiliate code on the start URL: its callback runs in the new
+    // console, which cannot read this frontend's sessionStorage.
+    const expectedParams =
+      provider === 'oidc'
+        ? { aff_code: 'AFF456', redirect: '/billing?plan=pro' }
+        : { redirect: '/billing?plan=pro' }
     expect(wrapper.emitted('start')?.[0]?.[0]).toEqual({
       provider,
-      params: { redirect: '/billing?plan=pro' }
+      params: expectedParams
     })
     expect(window.sessionStorage.getItem('oauth_aff_code')).toBe('AFF456')
     expect(window.location.href).toBe(originalHref)

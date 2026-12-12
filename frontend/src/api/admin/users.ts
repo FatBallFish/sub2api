@@ -56,6 +56,15 @@ export interface BatchUpdateUserLimitsResponse {
   affected: number
 }
 
+export interface BatchUpdateUserStatusRequest {
+  user_ids: number[]
+  status: 'active' | 'disabled'
+}
+
+export interface BatchUpdateUserStatusResponse {
+  affected: number
+}
+
 /**
  * List all users with pagination
  * @param page - Page number (default: 1)
@@ -75,6 +84,8 @@ export async function list(
     api_key_group_id?: number   // filter users by the group their API keys are bound to
     attributes?: Record<number, string>  // attributeId -> value
     include_subscriptions?: boolean
+    include_auth_identities?: boolean
+    auth_identity?: string
     sort_by?: string
     sort_order?: 'asc' | 'desc'
   },
@@ -92,6 +103,8 @@ export async function list(
     group_name: filters?.group_name,
     api_key_group_id: filters?.api_key_group_id,
     include_subscriptions: filters?.include_subscriptions,
+    include_auth_identities: filters?.include_auth_identities,
+    auth_identity: filters?.auth_identity,
     sort_by: filters?.sort_by,
     sort_order: filters?.sort_order
   }
@@ -225,6 +238,22 @@ export async function findBlacklistedEmailUsers(
   return data
 }
 
+/** Unbind one third-party auth identity from a user (admin). */
+export async function unbindAuthIdentity(userId: number, identityId: number): Promise<void> {
+  await apiClient.delete(`/admin/users/${userId}/auth-identities/${identityId}`)
+}
+
+/** Batch enable/disable users. Admin accounts are skipped by the backend. */
+export async function batchUpdateStatus(
+  request: BatchUpdateUserStatusRequest
+): Promise<BatchUpdateUserStatusResponse> {
+  const { data } = await apiClient.post<BatchUpdateUserStatusResponse>(
+    '/admin/users/batch-status',
+    request
+  )
+  return data
+}
+
 /** Disable multiple users; admins and already-disabled users are skipped. */
 export async function batchDisable(userIds: number[]): Promise<{ affected: number }> {
   const { data } = await apiClient.post<{ affected: number }>('/admin/users/batch-disable', {
@@ -232,7 +261,6 @@ export async function batchDisable(userIds: number[]): Promise<{ affected: numbe
   })
   return data
 }
-
 /**
  * Toggle user status
  * @param id - User ID
@@ -441,6 +469,8 @@ export const usersAPI = {
   batchUpdateLimits,
   findBlacklistedEmailUsers,
   batchDisable,
+  batchUpdateStatus,
+  unbindAuthIdentity,
   toggleStatus,
   getUserApiKeys,
   getUserUsageStats,

@@ -189,6 +189,24 @@ func RegisterAuthRoutes(
 			h.Auth.OIDCOAuthStart(c)
 		})
 		auth.GET("/oauth/oidc/callback", h.Auth.OIDCOAuthCallback)
+		// Mikiko App 等原生客户端：PKCE 换取 id_token 后在此换取本站会话 token。
+		auth.POST("/oauth/oidc/token-exchange", rateLimiter.LimitWithOptions("oauth-oidc-token-exchange", 20, time.Minute, middleware.RateLimitOptions{
+			FailureMode: middleware.RateLimitFailClose,
+		}), h.Auth.OIDCTokenExchange)
+		// 新前端（console）独立 OIDC 入口：独立 cookie 命名空间与回调地址，
+		// 让新老前端在各自域名下互不干扰地完成 OAuth 登录。
+		auth.GET("/oauth/oidc-console/start", h.Auth.OIDCOAuthConsoleStart)
+		auth.POST("/oauth/oidc-console/start", rateLimiter.LimitWithOptions("oauth-oidc-console-start", 20, time.Minute, middleware.RateLimitOptions{
+			FailureMode: middleware.RateLimitFailClose,
+		}), h.Auth.OIDCOAuthConsoleStart)
+		// 新前端「账号与安全」绑定入口：console 变体的 cookie/回调地址，授权后回到新前端。
+		auth.GET("/oauth/oidc-console/bind/start", func(c *gin.Context) {
+			query := c.Request.URL.Query()
+			query.Set("intent", "bind_current_user")
+			c.Request.URL.RawQuery = query.Encode()
+			h.Auth.OIDCOAuthConsoleStart(c)
+		})
+		auth.GET("/oauth/oidc-console/callback", h.Auth.OIDCOAuthConsoleCallback)
 		auth.POST("/oauth/oidc/complete-registration",
 			rateLimiter.LimitWithOptions("oauth-oidc-complete", 10, time.Minute, middleware.RateLimitOptions{
 				FailureMode: middleware.RateLimitFailClose,

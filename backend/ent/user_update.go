@@ -23,6 +23,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userattributevalue"
+	"github.com/Wei-Shaw/sub2api/ent/userglobalplansubscription"
 	"github.com/Wei-Shaw/sub2api/ent/userplatformquota"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
 )
@@ -90,6 +91,20 @@ func (_u *UserUpdate) SetPasswordHash(v string) *UserUpdate {
 func (_u *UserUpdate) SetNillablePasswordHash(v *string) *UserUpdate {
 	if v != nil {
 		_u.SetPasswordHash(*v)
+	}
+	return _u
+}
+
+// SetPasswordUserSet sets the "password_user_set" field.
+func (_u *UserUpdate) SetPasswordUserSet(v bool) *UserUpdate {
+	_u.mutation.SetPasswordUserSet(v)
+	return _u
+}
+
+// SetNillablePasswordUserSet sets the "password_user_set" field if the given value is not nil.
+func (_u *UserUpdate) SetNillablePasswordUserSet(v *bool) *UserUpdate {
+	if v != nil {
+		_u.SetPasswordUserSet(*v)
 	}
 	return _u
 }
@@ -277,6 +292,67 @@ func (_u *UserUpdate) SetSignupSource(v string) *UserUpdate {
 func (_u *UserUpdate) SetNillableSignupSource(v *string) *UserUpdate {
 	if v != nil {
 		_u.SetSignupSource(*v)
+	}
+	return _u
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (_u *UserUpdate) SetOidcSyncedAt(v time.Time) *UserUpdate {
+	_u.mutation.SetOidcSyncedAt(v)
+	return _u
+}
+
+// SetNillableOidcSyncedAt sets the "oidc_synced_at" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableOidcSyncedAt(v *time.Time) *UserUpdate {
+	if v != nil {
+		_u.SetOidcSyncedAt(*v)
+	}
+	return _u
+}
+
+// ClearOidcSyncedAt clears the value of the "oidc_synced_at" field.
+func (_u *UserUpdate) ClearOidcSyncedAt() *UserUpdate {
+	_u.mutation.ClearOidcSyncedAt()
+	return _u
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (_u *UserUpdate) SetOidcPasswordCredAt(v int64) *UserUpdate {
+	_u.mutation.ResetOidcPasswordCredAt()
+	_u.mutation.SetOidcPasswordCredAt(v)
+	return _u
+}
+
+// SetNillableOidcPasswordCredAt sets the "oidc_password_cred_at" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableOidcPasswordCredAt(v *int64) *UserUpdate {
+	if v != nil {
+		_u.SetOidcPasswordCredAt(*v)
+	}
+	return _u
+}
+
+// AddOidcPasswordCredAt adds value to the "oidc_password_cred_at" field.
+func (_u *UserUpdate) AddOidcPasswordCredAt(v int64) *UserUpdate {
+	_u.mutation.AddOidcPasswordCredAt(v)
+	return _u
+}
+
+// ClearOidcPasswordCredAt clears the value of the "oidc_password_cred_at" field.
+func (_u *UserUpdate) ClearOidcPasswordCredAt() *UserUpdate {
+	_u.mutation.ClearOidcPasswordCredAt()
+	return _u
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (_u *UserUpdate) SetOidcPasswordDrift(v bool) *UserUpdate {
+	_u.mutation.SetOidcPasswordDrift(v)
+	return _u
+}
+
+// SetNillableOidcPasswordDrift sets the "oidc_password_drift" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableOidcPasswordDrift(v *bool) *UserUpdate {
+	if v != nil {
+		_u.SetOidcPasswordDrift(*v)
 	}
 	return _u
 }
@@ -596,6 +672,36 @@ func (_u *UserUpdate) AddPaymentOrders(v ...*PaymentOrder) *UserUpdate {
 	return _u.AddPaymentOrderIDs(ids...)
 }
 
+// AddGlobalPlanSubscriptionIDs adds the "global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_u *UserUpdate) AddGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdate {
+	_u.mutation.AddGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// AddGlobalPlanSubscriptions adds the "global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdate) AddGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddGlobalPlanSubscriptionIDs(ids...)
+}
+
+// AddAssignedGlobalPlanSubscriptionIDs adds the "assigned_global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_u *UserUpdate) AddAssignedGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdate {
+	_u.mutation.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// AddAssignedGlobalPlanSubscriptions adds the "assigned_global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdate) AddAssignedGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+}
+
 // AddAuthIdentityIDs adds the "auth_identities" edge to the AuthIdentity entity by IDs.
 func (_u *UserUpdate) AddAuthIdentityIDs(ids ...int64) *UserUpdate {
 	_u.mutation.AddAuthIdentityIDs(ids...)
@@ -856,6 +962,48 @@ func (_u *UserUpdate) RemovePaymentOrders(v ...*PaymentOrder) *UserUpdate {
 	return _u.RemovePaymentOrderIDs(ids...)
 }
 
+// ClearGlobalPlanSubscriptions clears all "global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdate) ClearGlobalPlanSubscriptions() *UserUpdate {
+	_u.mutation.ClearGlobalPlanSubscriptions()
+	return _u
+}
+
+// RemoveGlobalPlanSubscriptionIDs removes the "global_plan_subscriptions" edge to UserGlobalPlanSubscription entities by IDs.
+func (_u *UserUpdate) RemoveGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdate {
+	_u.mutation.RemoveGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// RemoveGlobalPlanSubscriptions removes "global_plan_subscriptions" edges to UserGlobalPlanSubscription entities.
+func (_u *UserUpdate) RemoveGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveGlobalPlanSubscriptionIDs(ids...)
+}
+
+// ClearAssignedGlobalPlanSubscriptions clears all "assigned_global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdate) ClearAssignedGlobalPlanSubscriptions() *UserUpdate {
+	_u.mutation.ClearAssignedGlobalPlanSubscriptions()
+	return _u
+}
+
+// RemoveAssignedGlobalPlanSubscriptionIDs removes the "assigned_global_plan_subscriptions" edge to UserGlobalPlanSubscription entities by IDs.
+func (_u *UserUpdate) RemoveAssignedGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdate {
+	_u.mutation.RemoveAssignedGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// RemoveAssignedGlobalPlanSubscriptions removes "assigned_global_plan_subscriptions" edges to UserGlobalPlanSubscription entities.
+func (_u *UserUpdate) RemoveAssignedGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveAssignedGlobalPlanSubscriptionIDs(ids...)
+}
+
 // ClearAuthIdentities clears all "auth_identities" edges to the AuthIdentity entity.
 func (_u *UserUpdate) ClearAuthIdentities() *UserUpdate {
 	_u.mutation.ClearAuthIdentities()
@@ -1023,6 +1171,9 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.PasswordHash(); ok {
 		_spec.SetField(user.FieldPasswordHash, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.PasswordUserSet(); ok {
+		_spec.SetField(user.FieldPasswordUserSet, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Role(); ok {
 		_spec.SetField(user.FieldRole, field.TypeString, value)
 	}
@@ -1070,6 +1221,24 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.SignupSource(); ok {
 		_spec.SetField(user.FieldSignupSource, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OidcSyncedAt(); ok {
+		_spec.SetField(user.FieldOidcSyncedAt, field.TypeTime, value)
+	}
+	if _u.mutation.OidcSyncedAtCleared() {
+		_spec.ClearField(user.FieldOidcSyncedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.OidcPasswordCredAt(); ok {
+		_spec.SetField(user.FieldOidcPasswordCredAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedOidcPasswordCredAt(); ok {
+		_spec.AddField(user.FieldOidcPasswordCredAt, field.TypeInt64, value)
+	}
+	if _u.mutation.OidcPasswordCredAtCleared() {
+		_spec.ClearField(user.FieldOidcPasswordCredAt, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.OidcPasswordDrift(); ok {
+		_spec.SetField(user.FieldOidcPasswordDrift, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(user.FieldLastLoginAt, field.TypeTime, value)
@@ -1578,6 +1747,96 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.GlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 && !_u.mutation.GlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.GlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.AssignedGlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedAssignedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 && !_u.mutation.AssignedGlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AssignedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _u.mutation.AuthIdentitiesCleared() {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -1787,6 +2046,20 @@ func (_u *UserUpdateOne) SetNillablePasswordHash(v *string) *UserUpdateOne {
 	return _u
 }
 
+// SetPasswordUserSet sets the "password_user_set" field.
+func (_u *UserUpdateOne) SetPasswordUserSet(v bool) *UserUpdateOne {
+	_u.mutation.SetPasswordUserSet(v)
+	return _u
+}
+
+// SetNillablePasswordUserSet sets the "password_user_set" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillablePasswordUserSet(v *bool) *UserUpdateOne {
+	if v != nil {
+		_u.SetPasswordUserSet(*v)
+	}
+	return _u
+}
+
 // SetRole sets the "role" field.
 func (_u *UserUpdateOne) SetRole(v string) *UserUpdateOne {
 	_u.mutation.SetRole(v)
@@ -1970,6 +2243,67 @@ func (_u *UserUpdateOne) SetSignupSource(v string) *UserUpdateOne {
 func (_u *UserUpdateOne) SetNillableSignupSource(v *string) *UserUpdateOne {
 	if v != nil {
 		_u.SetSignupSource(*v)
+	}
+	return _u
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (_u *UserUpdateOne) SetOidcSyncedAt(v time.Time) *UserUpdateOne {
+	_u.mutation.SetOidcSyncedAt(v)
+	return _u
+}
+
+// SetNillableOidcSyncedAt sets the "oidc_synced_at" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableOidcSyncedAt(v *time.Time) *UserUpdateOne {
+	if v != nil {
+		_u.SetOidcSyncedAt(*v)
+	}
+	return _u
+}
+
+// ClearOidcSyncedAt clears the value of the "oidc_synced_at" field.
+func (_u *UserUpdateOne) ClearOidcSyncedAt() *UserUpdateOne {
+	_u.mutation.ClearOidcSyncedAt()
+	return _u
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (_u *UserUpdateOne) SetOidcPasswordCredAt(v int64) *UserUpdateOne {
+	_u.mutation.ResetOidcPasswordCredAt()
+	_u.mutation.SetOidcPasswordCredAt(v)
+	return _u
+}
+
+// SetNillableOidcPasswordCredAt sets the "oidc_password_cred_at" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableOidcPasswordCredAt(v *int64) *UserUpdateOne {
+	if v != nil {
+		_u.SetOidcPasswordCredAt(*v)
+	}
+	return _u
+}
+
+// AddOidcPasswordCredAt adds value to the "oidc_password_cred_at" field.
+func (_u *UserUpdateOne) AddOidcPasswordCredAt(v int64) *UserUpdateOne {
+	_u.mutation.AddOidcPasswordCredAt(v)
+	return _u
+}
+
+// ClearOidcPasswordCredAt clears the value of the "oidc_password_cred_at" field.
+func (_u *UserUpdateOne) ClearOidcPasswordCredAt() *UserUpdateOne {
+	_u.mutation.ClearOidcPasswordCredAt()
+	return _u
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (_u *UserUpdateOne) SetOidcPasswordDrift(v bool) *UserUpdateOne {
+	_u.mutation.SetOidcPasswordDrift(v)
+	return _u
+}
+
+// SetNillableOidcPasswordDrift sets the "oidc_password_drift" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableOidcPasswordDrift(v *bool) *UserUpdateOne {
+	if v != nil {
+		_u.SetOidcPasswordDrift(*v)
 	}
 	return _u
 }
@@ -2289,6 +2623,36 @@ func (_u *UserUpdateOne) AddPaymentOrders(v ...*PaymentOrder) *UserUpdateOne {
 	return _u.AddPaymentOrderIDs(ids...)
 }
 
+// AddGlobalPlanSubscriptionIDs adds the "global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_u *UserUpdateOne) AddGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.AddGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// AddGlobalPlanSubscriptions adds the "global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdateOne) AddGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddGlobalPlanSubscriptionIDs(ids...)
+}
+
+// AddAssignedGlobalPlanSubscriptionIDs adds the "assigned_global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_u *UserUpdateOne) AddAssignedGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// AddAssignedGlobalPlanSubscriptions adds the "assigned_global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdateOne) AddAssignedGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+}
+
 // AddAuthIdentityIDs adds the "auth_identities" edge to the AuthIdentity entity by IDs.
 func (_u *UserUpdateOne) AddAuthIdentityIDs(ids ...int64) *UserUpdateOne {
 	_u.mutation.AddAuthIdentityIDs(ids...)
@@ -2549,6 +2913,48 @@ func (_u *UserUpdateOne) RemovePaymentOrders(v ...*PaymentOrder) *UserUpdateOne 
 	return _u.RemovePaymentOrderIDs(ids...)
 }
 
+// ClearGlobalPlanSubscriptions clears all "global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdateOne) ClearGlobalPlanSubscriptions() *UserUpdateOne {
+	_u.mutation.ClearGlobalPlanSubscriptions()
+	return _u
+}
+
+// RemoveGlobalPlanSubscriptionIDs removes the "global_plan_subscriptions" edge to UserGlobalPlanSubscription entities by IDs.
+func (_u *UserUpdateOne) RemoveGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.RemoveGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// RemoveGlobalPlanSubscriptions removes "global_plan_subscriptions" edges to UserGlobalPlanSubscription entities.
+func (_u *UserUpdateOne) RemoveGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveGlobalPlanSubscriptionIDs(ids...)
+}
+
+// ClearAssignedGlobalPlanSubscriptions clears all "assigned_global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_u *UserUpdateOne) ClearAssignedGlobalPlanSubscriptions() *UserUpdateOne {
+	_u.mutation.ClearAssignedGlobalPlanSubscriptions()
+	return _u
+}
+
+// RemoveAssignedGlobalPlanSubscriptionIDs removes the "assigned_global_plan_subscriptions" edge to UserGlobalPlanSubscription entities by IDs.
+func (_u *UserUpdateOne) RemoveAssignedGlobalPlanSubscriptionIDs(ids ...int64) *UserUpdateOne {
+	_u.mutation.RemoveAssignedGlobalPlanSubscriptionIDs(ids...)
+	return _u
+}
+
+// RemoveAssignedGlobalPlanSubscriptions removes "assigned_global_plan_subscriptions" edges to UserGlobalPlanSubscription entities.
+func (_u *UserUpdateOne) RemoveAssignedGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserUpdateOne {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveAssignedGlobalPlanSubscriptionIDs(ids...)
+}
+
 // ClearAuthIdentities clears all "auth_identities" edges to the AuthIdentity entity.
 func (_u *UserUpdateOne) ClearAuthIdentities() *UserUpdateOne {
 	_u.mutation.ClearAuthIdentities()
@@ -2746,6 +3152,9 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	if value, ok := _u.mutation.PasswordHash(); ok {
 		_spec.SetField(user.FieldPasswordHash, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.PasswordUserSet(); ok {
+		_spec.SetField(user.FieldPasswordUserSet, field.TypeBool, value)
+	}
 	if value, ok := _u.mutation.Role(); ok {
 		_spec.SetField(user.FieldRole, field.TypeString, value)
 	}
@@ -2793,6 +3202,24 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if value, ok := _u.mutation.SignupSource(); ok {
 		_spec.SetField(user.FieldSignupSource, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.OidcSyncedAt(); ok {
+		_spec.SetField(user.FieldOidcSyncedAt, field.TypeTime, value)
+	}
+	if _u.mutation.OidcSyncedAtCleared() {
+		_spec.ClearField(user.FieldOidcSyncedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.OidcPasswordCredAt(); ok {
+		_spec.SetField(user.FieldOidcPasswordCredAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedOidcPasswordCredAt(); ok {
+		_spec.AddField(user.FieldOidcPasswordCredAt, field.TypeInt64, value)
+	}
+	if _u.mutation.OidcPasswordCredAtCleared() {
+		_spec.ClearField(user.FieldOidcPasswordCredAt, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.OidcPasswordDrift(); ok {
+		_spec.SetField(user.FieldOidcPasswordDrift, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.LastLoginAt(); ok {
 		_spec.SetField(user.FieldLastLoginAt, field.TypeTime, value)
@@ -3294,6 +3721,96 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(paymentorder.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.GlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 && !_u.mutation.GlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.GlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.AssignedGlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedAssignedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 && !_u.mutation.AssignedGlobalPlanSubscriptionsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.AssignedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
 			},
 		}
 		for _, k := range nodes {

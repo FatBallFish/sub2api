@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -23,6 +26,7 @@ type AuthHandler struct {
 	authService          *service.AuthService
 	userService          *service.UserService
 	settingSvc           *service.SettingService
+	oidcSync             *service.OIDCUserSyncService
 	promoService         *service.PromoService
 	redeemService        *service.RedeemService
 	totpService          *service.TotpService
@@ -33,12 +37,13 @@ type AuthHandler struct {
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, promoService *service.PromoService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService) *AuthHandler {
+func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, promoService *service.PromoService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService, oidcSync *service.OIDCUserSyncService) *AuthHandler {
 	return &AuthHandler{
 		cfg:                  cfg,
 		authService:          authService,
 		userService:          userService,
 		settingSvc:           settingService,
+		oidcSync:             oidcSync,
 		promoService:         promoService,
 		redeemService:        redeemService,
 		totpService:          totpService,
@@ -57,6 +62,7 @@ type RegisterRequest struct {
 	PromoCode             string `json:"promo_code"`      // 注册优惠码
 	InvitationCode        string `json:"invitation_code"` // 邀请码
 	AffCode               string `json:"aff_code"`        // 邀请返利码
+	Ref                   string `json:"ref"`             // 邀请链接 ref 参数，兼容新前端链接
 }
 
 // SendVerifyCodeRequest 发送验证码请求
@@ -179,7 +185,7 @@ func (h *AuthHandler) isBackendModeEnabled(ctx context.Context) bool {
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req RegisterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -197,14 +203,27 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.VerifyCode,
 		req.PromoCode,
 		req.InvitationCode,
-		req.AffCode,
+		req.affiliateCode(),
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
 
+	// 注册即同步：邮箱验证码注册的用户当场在 OIDC 建号并写入注册密码，
+	// 不必等下次账密登录才触发同步。
+	h.oidcSyncAsync(strings.ToLower(strings.TrimSpace(req.Email)), func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+		svc.SyncLogin(ctx, email, req.Password)
+	})
+
 	h.respondWithTokenPair(c, user)
+}
+
+func (r RegisterRequest) affiliateCode() string {
+	if code := strings.TrimSpace(r.AffCode); code != "" {
+		return code
+	}
+	return strings.TrimSpace(r.Ref)
 }
 
 // SendVerifyCode 发送邮箱验证码
@@ -212,7 +231,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 func (h *AuthHandler) SendVerifyCode(c *gin.Context) {
 	var req SendVerifyCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -239,7 +258,7 @@ func (h *AuthHandler) SendVerifyCode(c *gin.Context) {
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -255,6 +274,12 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 	_ = token // token 由 authService.Login 返回但此处由 respondWithTokenPair 重新生成
+
+	// 账密登录关闭时仅放行 admin（break-glass）；凭据已在上方校验，不向未认证者暴露开关状态
+	if h.settingSvc.IsPasswordLoginDisabled(c.Request.Context()) && user.Role != service.RoleAdmin {
+		response.ErrorFrom(c, infraerrors.Forbidden("PASSWORD_LOGIN_DISABLED", "password login is disabled, please sign in with OIDC"))
+		return
+	}
 
 	if err := h.ensureBackendModeAllowsUser(c.Request.Context(), user); err != nil {
 		response.ErrorFrom(c, err)
@@ -279,8 +304,25 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
+	h.oidcSyncAsync(user.Email, func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+		svc.SyncLogin(ctx, email, req.Password)
+	})
 
 	h.respondWithTokenPair(c, user)
+}
+
+// oidcSyncAsync 异步执行一个 OIDC 同步动作（登录补缺/改密双写/drift 检测），
+// 任何失败只记日志，绝不影响主流程。
+func (h *AuthHandler) oidcSyncAsync(email string, run func(ctx context.Context, svc *service.OIDCUserSyncService, email string)) {
+	if h.oidcSync == nil || email == "" {
+		return
+	}
+	go func() {
+		defer func() { _ = recover() }()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		run(ctx, h.oidcSync, email)
+	}()
 }
 
 // TotpLoginResponse represents the response when 2FA is required
@@ -301,7 +343,7 @@ type Login2FARequest struct {
 func (h *AuthHandler) Login2FA(c *gin.Context) {
 	var req Login2FARequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -483,7 +525,7 @@ func (h *AuthHandler) ValidatePromoCode(c *gin.Context) {
 
 	var req ValidatePromoCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -550,7 +592,7 @@ func (h *AuthHandler) ValidateInvitationCode(c *gin.Context) {
 
 	var req ValidateInvitationCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -604,7 +646,7 @@ type ForgotPasswordResponse struct {
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req ForgotPasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -650,7 +692,16 @@ type ResetPasswordResponse struct {
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	var req ResetPasswordRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
+		return
+	}
+
+	// 幂等重放：token 一次性消费，若客户端重试（网络超时/StrictMode 等）第一次已
+	// 成功，直接按成功返回，避免「实际改密成功却报 invalid token」覆盖成功结果。
+	if lookupPasswordResetReplay(req.Email, req.Token) {
+		response.Success(c, ResetPasswordResponse{
+			Message: "Your password has been reset successfully. You can now log in with your new password.",
+		})
 		return
 	}
 
@@ -659,10 +710,42 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
+	rememberPasswordResetReplay(req.Email, req.Token)
+	h.oidcSyncAsync(strings.ToLower(strings.TrimSpace(req.Email)), func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+		svc.SyncPasswordChange(ctx, email, req.NewPassword)
+	})
 
 	response.Success(c, ResetPasswordResponse{
 		Message: "Your password has been reset successfully. You can now log in with your new password.",
 	})
+}
+
+// passwordResetReplayCache 成功改密的 (email, token) 短时重放缓存。
+var passwordResetReplayCache sync.Map // key: email + "\x00" + sha256(token) → struct{}，TTL 由 remember 时的时间戳控制
+
+const passwordResetReplayTTL = 2 * time.Minute
+
+func passwordResetReplayKey(email, token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return strings.ToLower(strings.TrimSpace(email)) + "\x00" + hex.EncodeToString(sum[:])
+}
+
+func rememberPasswordResetReplay(email, token string) {
+	passwordResetReplayCache.Store(passwordResetReplayKey(email, token), time.Now().Add(passwordResetReplayTTL))
+}
+
+func lookupPasswordResetReplay(email, token string) bool {
+	key := passwordResetReplayKey(email, token)
+	expiry, ok := passwordResetReplayCache.Load(key)
+	if !ok {
+		return false
+	}
+	expiresAt, ok := expiry.(time.Time)
+	if !ok || time.Now().After(expiresAt) {
+		passwordResetReplayCache.Delete(key)
+		return false
+	}
+	return true
 }
 
 // ==================== Token Refresh Endpoints ====================
@@ -685,7 +768,7 @@ type RefreshTokenResponse struct {
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	var req RefreshTokenRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 

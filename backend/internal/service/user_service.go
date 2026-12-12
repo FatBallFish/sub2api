@@ -74,6 +74,9 @@ type UserListFilters struct {
 	// group types since it matches the key's group directly, not allowed_groups.
 	APIKeyGroupID int64
 	Attributes    map[int64]string // Custom attribute filters: attributeID -> value
+	// AuthIdentity 过滤「关联的三方登录」：any=已绑定任意三方身份（排除本地 email），
+	// none=未绑定，或具体 provider_type（oidc/github/google/linuxdo/wechat/dingtalk）。
+	AuthIdentity string
 	// IncludeSubscriptions controls whether ListWithFilters should load active subscriptions.
 	// For large datasets this can be expensive; admin list pages should enable it on demand.
 	// nil means not specified (default: load subscriptions for backward compatibility).
@@ -164,6 +167,7 @@ type UserRepository interface {
 	BatchSetConcurrency(ctx context.Context, userIDs []int64, value int) (int, error)
 	BatchAddConcurrency(ctx context.Context, userIDs []int64, delta int) (int, error)
 	BatchUpdateLimits(ctx context.Context, userIDs []int64, concurrency, rpmLimit *int) (int, error)
+	BatchUpdateStatus(ctx context.Context, userIDs []int64, status string) (int, error)
 	ExistsByEmail(ctx context.Context, email string) (bool, error)
 	// ExistsByEmailAlias 判断是否已有账号与该邮箱指向同一收件箱（+别名 / Gmail 点号 /
 	// FQDN 根点变体，见 NormalizeEmailForAliasDedup）。用于注册与发送验证码前的查重。
@@ -294,17 +298,20 @@ type UserService struct {
 	settingRepo          SettingRepository
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCache         BillingCache
-	lastActiveTouchL1    sync.Map
-	lastActiveTouchSF    singleflight.Group
+	// oidcSync 供改密成功后双写到 Keycloak；可为 nil（测试/未启用）。
+	oidcSync          *OIDCUserSyncService
+	lastActiveTouchL1 sync.Map
+	lastActiveTouchSF singleflight.Group
 }
 
 // NewUserService 创建用户服务实例
-func NewUserService(userRepo UserRepository, settingRepo SettingRepository, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCache BillingCache) *UserService {
+func NewUserService(userRepo UserRepository, settingRepo SettingRepository, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCache BillingCache, oidcSync *OIDCUserSyncService) *UserService {
 	return &UserService{
 		userRepo:             userRepo,
 		settingRepo:          settingRepo,
 		authCacheInvalidator: authCacheInvalidator,
 		billingCache:         billingCache,
+		oidcSync:             oidcSync,
 	}
 }
 
@@ -821,6 +828,12 @@ func (s *UserService) canUseEmailAsSignInMethod(user *User, records []UserAuthId
 		return true
 	}
 
+	// 用户/管理员主动设置过密码（OAuth 建号后改密、邮箱重置等），邮箱+密码可独立登录。
+	// drift 作废会把标记一并清除，作废后不会误放行。
+	if user.PasswordUserSet {
+		return true
+	}
+
 	for _, record := range filterUserAuthIdentities(records, "email") {
 		if emailIdentitySupportsSignIn(record) {
 			return true
@@ -868,7 +881,9 @@ func buildUserIdentityBindAuthorizeURL(provider, redirectTo string) (string, err
 	case "linuxdo":
 		path = "/api/v1/auth/oauth/linuxdo/bind/start"
 	case "oidc":
-		path = "/api/v1/auth/oauth/oidc/bind/start"
+		// 走 console 变体：回调/落页在新前端（/user/auth-identities/bind/start 仅新前端调用），
+		// 授权完成后回到新前端的 OAuthCallback 页再转回 /console/security。
+		path = "/api/v1/auth/oauth/oidc-console/bind/start"
 	case "wechat":
 		path = "/api/v1/auth/oauth/wechat/bind/start"
 	case "dingtalk":
@@ -1024,8 +1039,13 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, req Chan
 		return fmt.Errorf("get user: %w", err)
 	}
 
-	// 验证当前密码
-	if !user.CheckPassword(req.CurrentPassword) {
+	// 验证当前密码。OAuth 渠道建号的用户本地密码是随机串（用户不知晓），
+	// 已登录态本身即身份证明，允许免当前密码修改。
+	isOAuthSourcedUser := strings.TrimSpace(user.SignupSource) != "" && user.SignupSource != "email"
+	if strings.TrimSpace(req.CurrentPassword) == "" && !isOAuthSourcedUser {
+		return ErrPasswordIncorrect
+	}
+	if strings.TrimSpace(req.CurrentPassword) != "" && !user.CheckPassword(req.CurrentPassword) {
 		return ErrPasswordIncorrect
 	}
 
@@ -1041,6 +1061,18 @@ func (s *UserService) ChangePassword(ctx context.Context, userID int64, req Chan
 	// 指纹推导），改密写回 password_hash 即可让旧 token 失效。
 	if err := s.userRepo.Update(ctx, user, UserUpdateFields{PasswordHash: true}); err != nil {
 		return fmt.Errorf("update user: %w", err)
+	}
+
+	// 改密成功后异步双写到 OIDC（Keycloak），保持两边密码一致。
+	if s.oidcSync != nil {
+		email := user.Email
+		newPassword := req.NewPassword
+		go func() {
+			defer func() { _ = recover() }()
+			syncCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			s.oidcSync.SyncPasswordChange(syncCtx, email, newPassword)
+		}()
 	}
 
 	return nil

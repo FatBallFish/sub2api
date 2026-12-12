@@ -67,7 +67,7 @@ func (h *AffiliateHandler) UpdateUserSettings(c *gin.Context) {
 
 	var req UpdateAffiliateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -135,7 +135,7 @@ type BatchSetRateRequest struct {
 func (h *AffiliateHandler) BatchSetRate(c *gin.Context) {
 	var req BatchSetRateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	if len(req.UserIDs) == 0 {
@@ -203,6 +203,17 @@ func (h *AffiliateHandler) GetUserOverview(c *gin.Context) {
 
 // WithdrawQuotaRequest 是登记线下提现的请求体。Amount 是已在站外打款给
 // 用户的金额，由 AffiliateService 校验。
+type SetInviteBindingRequest struct {
+	InviterID int64     `json:"inviter_id" binding:"required"`
+	InviteeID int64     `json:"invitee_id" binding:"required"`
+	InvitedAt time.Time `json:"invited_at"`
+	Force     bool      `json:"force"`
+}
+
+type UnbindInviteBindingsRequest struct {
+	InviteeIDs []int64 `json:"invitee_ids" binding:"required,min=1,max=500"`
+}
+
 type WithdrawQuotaRequest struct {
 	Amount float64 `json:"amount"`
 }
@@ -222,7 +233,7 @@ func (h *AffiliateHandler) WithdrawQuota(c *gin.Context) {
 
 	var req WithdrawQuotaRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 
@@ -235,6 +246,75 @@ func (h *AffiliateHandler) WithdrawQuota(c *gin.Context) {
 		c.Header("X-Idempotency-Replayed", "true")
 	}
 	response.Success(c, result)
+}
+
+// SetInviteBinding 手动设置或强制变更邀请关系。
+// POST /api/v1/admin/affiliates/bindings
+func (h *AffiliateHandler) SetInviteBinding(c *gin.Context) {
+	var req SetInviteBindingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	binding, err := h.affiliateService.AdminSetInviteRelation(c.Request.Context(), service.AdminSetInviteRelationInput{
+		InviterID: req.InviterID,
+		InviteeID: req.InviteeID,
+		InvitedAt: req.InvitedAt,
+		Force:     req.Force,
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, binding)
+}
+
+// UnbindInviteBindings 批量解除邀请关系（历史记录保留）。
+// POST /api/v1/admin/affiliates/bindings/unbind
+func (h *AffiliateHandler) UnbindInviteBindings(c *gin.Context) {
+	var req UnbindInviteBindingsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BindError(c, err)
+		return
+	}
+	unbound, err := h.affiliateService.AdminUnbindInviteRelations(c.Request.Context(), req.InviteeIDs)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"unbound": unbound})
+}
+
+// GetInviteeBinding 查询被邀请人当前生效的邀请关系。
+// GET /api/v1/admin/affiliates/bindings?invitee_id=
+func (h *AffiliateHandler) GetInviteeBinding(c *gin.Context) {
+	inviteeID, err := strconv.ParseInt(c.Query("invitee_id"), 10, 64)
+	if err != nil || inviteeID <= 0 {
+		response.BadRequest(c, "Invalid invitee_id")
+		return
+	}
+	binding, err := h.affiliateService.AdminGetInviteeBinding(c.Request.Context(), inviteeID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, binding)
+}
+
+// GetInviteTree returns the full invite tree containing the given user.
+// GET /api/v1/admin/affiliates/bindings/tree?user_id=
+func (h *AffiliateHandler) GetInviteTree(c *gin.Context) {
+	userID, err := strconv.ParseInt(c.Query("user_id"), 10, 64)
+	if err != nil || userID <= 0 {
+		response.BadRequest(c, "Invalid user_id")
+		return
+	}
+	tree, err := h.affiliateService.AdminGetInviteTree(c.Request.Context(), userID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, tree)
 }
 
 // ListInviteRecords returns all inviter-invitee relationships.
@@ -295,6 +375,10 @@ func parseAffiliateRecordFilter(c *gin.Context, page, pageSize int) service.Affi
 	}
 	if t := parseAffiliateRecordEndTime(c.Query("end_at"), userTZ); t != nil {
 		filter.EndAt = t
+	}
+	switch c.Query("status") {
+	case "active", "unbound":
+		filter.Status = c.Query("status")
 	}
 	return filter
 }

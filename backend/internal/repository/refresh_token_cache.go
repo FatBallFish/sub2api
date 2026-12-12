@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -152,6 +153,27 @@ func (c *refreshTokenCache) DeleteTokenFamily(ctx context.Context, familyID stri
 	return err
 }
 
+const globalSessionInvalidationKey = "auth:sessions:invalidated_at"
+
+func (c *refreshTokenCache) SetGlobalSessionInvalidationAt(ctx context.Context, at int64) error {
+	return c.rdb.Set(ctx, globalSessionInvalidationKey, at, 0).Err()
+}
+
+func (c *refreshTokenCache) GetGlobalSessionInvalidationAt(ctx context.Context) (int64, error) {
+	val, err := c.rdb.Get(ctx, globalSessionInvalidationKey).Result()
+	if err != nil {
+		if err == redis.Nil {
+			return 0, nil
+		}
+		return 0, err
+	}
+	parsed, err := strconv.ParseInt(val, 10, 64)
+	if err != nil {
+		return 0, nil
+	}
+	return parsed, nil
+}
+
 func (c *refreshTokenCache) AddToUserTokenSet(ctx context.Context, userID int64, tokenHash string, ttl time.Duration) error {
 	key := userRefreshTokensKey(userID)
 	pipe := c.rdb.Pipeline()
@@ -168,6 +190,33 @@ func (c *refreshTokenCache) AddToFamilyTokenSet(ctx context.Context, familyID st
 	pipe.Expire(ctx, key, ttl)
 	_, err := pipe.Exec(ctx)
 	return err
+}
+
+// DeleteAllUserRefreshTokens SCAN 全部 user_refresh_tokens:* 索引并逐用户删除
+// （复用 DeleteUserRefreshTokens 以同步清理 refresh_token:* 主键）。
+func (c *refreshTokenCache) DeleteAllUserRefreshTokens(ctx context.Context) (int64, error) {
+	var affected int64
+	var cursor uint64
+	for {
+		keys, next, err := c.rdb.Scan(ctx, cursor, userRefreshTokensPrefix+"*", 500).Result()
+		if err != nil {
+			return affected, fmt.Errorf("scan refresh token keys: %w", err)
+		}
+		for _, key := range keys {
+			var userID int64
+			if _, err := fmt.Sscanf(key, userRefreshTokensPrefix+"%d", &userID); err != nil || userID <= 0 {
+				continue
+			}
+			if err := c.DeleteUserRefreshTokens(ctx, userID); err == nil {
+				affected++
+			}
+		}
+		cursor = next
+		if cursor == 0 {
+			break
+		}
+	}
+	return affected, nil
 }
 
 func (c *refreshTokenCache) GetUserTokenHashes(ctx context.Context, userID int64) ([]string, error) {

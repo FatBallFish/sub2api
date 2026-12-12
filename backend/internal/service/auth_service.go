@@ -11,6 +11,7 @@ import (
 	"net/mail"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -278,9 +279,15 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 			logger.LegacyPrintf("service.auth", "[Auth] Failed to initialize affiliate profile for user %d: %v", user.ID, err)
 		}
 		if code := strings.TrimSpace(affiliateCode); code != "" {
-			if err := s.affiliateService.BindInviterByCode(ctx, user.ID, code); err != nil {
+			inviterID, err := s.affiliateService.BindInviterByCode(ctx, user.ID, code)
+			if err != nil {
 				// 邀请返利码绑定失败不影响注册，只记录日志
 				logger.LegacyPrintf("service.auth", "[Auth] Failed to bind affiliate inviter for user %d: %v", user.ID, err)
+			} else if inviterID != nil {
+				s.awardAffiliateSignupRewards(ctx, user.ID, *inviterID)
+				if updatedUser, err := s.userRepo.GetByID(ctx, user.ID); err == nil {
+					user = updatedUser
+				}
 			}
 		}
 	}
@@ -556,6 +563,12 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 
 	// 验证密码
 	if !s.CheckPassword(password, user.PasswordHash) {
+		if user.OidcPasswordDrift {
+			// 密码已在统一认证（OIDC）侧修改并被本地作废：引导用户经 OIDC 登录
+			// 后在控制台重置密码（重置会双写回 OIDC 并解除 drift）。
+			return "", nil, infraerrors.Forbidden("PASSWORD_INVALIDATED_OIDC",
+				"this password was changed on the identity provider; sign in with OIDC and reset the password in the console")
+		}
 		return "", nil, ErrInvalidCredentials
 	}
 
@@ -676,6 +689,13 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 // canBypassRegistrationDisabledForOAuth 在钉钉企业模式（internal_only）且
 // dingtalk_connect_bypass_registration=true 时，允许跳过全局 registration_enabled 检查。
 func (s *AuthService) canBypassRegistrationDisabledForOAuth(ctx context.Context, signupSource string) bool {
+	if s == nil || s.settingService == nil {
+		return false
+	}
+	// 通用开关：关闭开放注册时仍允许第三方授权登录创建账号。
+	if s.settingService.IsOAuthSignupBypassRegistrationEnabled(ctx) {
+		return true
+	}
 	if signupSource != "dingtalk" {
 		return false
 	}
@@ -991,10 +1011,87 @@ func (s *AuthService) bindOAuthAffiliate(ctx context.Context, userID int64, affi
 		logger.LegacyPrintf("service.auth", "[Auth] Failed to initialize affiliate profile for user %d: %v", userID, err)
 	}
 	if code := strings.TrimSpace(affiliateCode); code != "" {
-		if err := s.affiliateService.BindInviterByCode(ctx, userID, code); err != nil {
+		inviterID, err := s.affiliateService.BindInviterByCode(ctx, userID, code)
+		if err != nil {
 			logger.LegacyPrintf("service.auth", "[Auth] Failed to bind affiliate inviter for user %d: %v", userID, err)
+		} else if inviterID != nil {
+			s.awardAffiliateSignupRewards(ctx, userID, *inviterID)
 		}
 	}
+}
+
+func (s *AuthService) awardAffiliateSignupRewards(ctx context.Context, inviteeID, inviterID int64) {
+	if s == nil || s.settingService == nil || s.userRepo == nil || s.redeemRepo == nil {
+		return
+	}
+	if inviteeID <= 0 || inviterID <= 0 || inviteeID == inviterID {
+		return
+	}
+
+	inviteeReward := s.settingService.GetAffiliateInviteeSignupReward(ctx)
+	if inviteeReward > 0 {
+		if err := s.applyAffiliateSignupReward(ctx, inviteeID, inviteeReward, RedeemTypeAffiliateInviteeSignupReward); err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to apply invitee signup reward for user %d: %v", inviteeID, err)
+		}
+	}
+
+	inviterReward := s.settingService.GetAffiliateInviterSignupReward(ctx)
+	if inviterReward <= 0 {
+		return
+	}
+	if capValue := s.settingService.GetAffiliateInviterSignupRewardCap(ctx); capValue > 0 {
+		earned, err := s.redeemRepo.SumByUserAndType(ctx, inviterID, RedeemTypeAffiliateInviterSignupReward)
+		if err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to load inviter signup reward cap usage for user %d: %v", inviterID, err)
+			return
+		}
+		if earned >= capValue {
+			return
+		}
+		if remaining := capValue - earned; inviterReward > remaining {
+			inviterReward = remaining
+		}
+	}
+	if inviterReward > 0 {
+		if err := s.applyAffiliateSignupReward(ctx, inviterID, inviterReward, RedeemTypeAffiliateInviterSignupReward); err != nil {
+			logger.LegacyPrintf("service.auth", "[Auth] Failed to apply inviter signup reward for user %d: %v", inviterID, err)
+		}
+	}
+}
+
+func (s *AuthService) applyAffiliateSignupReward(ctx context.Context, userID int64, amount float64, codeType string) error {
+	now := time.Now()
+	code, err := GenerateRedeemCode()
+	if err != nil {
+		return err
+	}
+	apply := func(txCtx context.Context) error {
+		if err := s.redeemRepo.Create(txCtx, &RedeemCode{
+			Code:   strings.ToUpper(code[:32]),
+			Type:   codeType,
+			Value:  amount,
+			Status: StatusUsed,
+			UsedBy: &userID,
+			UsedAt: &now,
+			Notes:  "affiliate signup reward",
+		}); err != nil {
+			return err
+		}
+		return s.userRepo.UpdateBalance(txCtx, userID, amount)
+	}
+	if s.entClient == nil {
+		return apply(ctx)
+	}
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	txCtx := dbent.NewTxContext(ctx, tx)
+	if err := apply(txCtx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *AuthService) postAuthUserBootstrap(ctx context.Context, user *User, signupSource string, touchLogin bool) {
@@ -1408,10 +1505,44 @@ func (s *AuthService) ValidateToken(tokenString string) (*JWTClaims, error) {
 	}
 
 	if claims, ok := token.Claims.(*JWTClaims); ok && token.Valid {
+		if s.rejectIssuedBeforeWatermark(claims) {
+			return nil, ErrInvalidToken
+		}
 		return claims, nil
 	}
 
 	return nil, ErrInvalidToken
+}
+
+// sessionWatermark 缓存全站失效水位线，避免每个请求都打 Redis。
+var sessionWatermark struct {
+	mu      sync.RWMutex
+	value   int64
+	fetched time.Time
+}
+
+const sessionWatermarkCacheTTL = 5 * time.Second
+
+func (s *AuthService) rejectIssuedBeforeWatermark(claims *JWTClaims) bool {
+	if s == nil || s.refreshTokenCache == nil || claims.IssuedAt == nil {
+		return false
+	}
+	sessionWatermark.mu.RLock()
+	cached, cachedAt := sessionWatermark.value, sessionWatermark.fetched
+	sessionWatermark.mu.RUnlock()
+	if cachedAt.IsZero() || time.Since(cachedAt) > sessionWatermarkCacheTTL {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		value, err := s.refreshTokenCache.GetGlobalSessionInvalidationAt(ctx)
+		cancel()
+		if err != nil {
+			value = cached // Redis 异常时沿用上次值，fail-open
+		}
+		sessionWatermark.mu.Lock()
+		sessionWatermark.value, sessionWatermark.fetched = value, time.Now()
+		sessionWatermark.mu.Unlock()
+		cached = value
+	}
+	return cached > 0 && claims.IssuedAt.Unix() < cached
 }
 
 func randomHexString(byteLength int) (string, error) {
@@ -1923,6 +2054,26 @@ func (s *AuthService) RevokeAllUserSessions(ctx context.Context, userID int64) e
 		return nil // No-op if cache not configured
 	}
 	return s.refreshTokenCache.DeleteUserRefreshTokens(ctx, userID)
+}
+
+// InvalidateAllUserSessions 强制全站所有用户下线：清空全部 refresh session，
+// 并抬升全局签发水位线，让存量 access token 立即失效（含管理员自身）。
+func (s *AuthService) InvalidateAllUserSessions(ctx context.Context) (int64, error) {
+	if s.refreshTokenCache == nil {
+		return 0, nil
+	}
+	affected, err := s.refreshTokenCache.DeleteAllUserRefreshTokens(ctx)
+	if err != nil {
+		return affected, err
+	}
+	watermark := time.Now().Add(-time.Second).Unix() // 容忍轻微时钟偏差
+	if err := s.refreshTokenCache.SetGlobalSessionInvalidationAt(ctx, watermark); err != nil {
+		return affected, fmt.Errorf("set session watermark: %w", err)
+	}
+	sessionWatermark.mu.Lock()
+	sessionWatermark.value, sessionWatermark.fetched = watermark, time.Now()
+	sessionWatermark.mu.Unlock()
+	return affected, nil
 }
 
 // RevokeAllUserTokens invalidates both stateless access tokens and refresh sessions.

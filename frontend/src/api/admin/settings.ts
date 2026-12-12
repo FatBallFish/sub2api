@@ -155,8 +155,10 @@ export type PaymentVisibleMethodSource =
   | ""
   | "official_alipay"
   | "easypay_alipay"
+  | "jeepay_alipay"
   | "official_wxpay"
-  | "easypay_wxpay";
+  | "easypay_wxpay"
+  | "jeepay_wxpay";
 export type WeChatConnectMode = "open" | "mp" | "mobile";
 
 export interface PaymentVisibleMethodSourceOption {
@@ -198,6 +200,11 @@ const PAYMENT_VISIBLE_METHOD_SOURCE_OPTIONS: Record<
       labelZh: "易支付支付宝",
       labelEn: "EasyPay Alipay",
     },
+    {
+      value: "jeepay_alipay",
+      labelZh: "Jeepay 支付宝",
+      labelEn: "Jeepay Alipay",
+    },
   ],
   wxpay: [
     { value: "", labelZh: "未配置", labelEn: "Not configured" },
@@ -210,6 +217,11 @@ const PAYMENT_VISIBLE_METHOD_SOURCE_OPTIONS: Record<
       value: "easypay_wxpay",
       labelZh: "易支付微信",
       labelEn: "EasyPay WeChat Pay",
+    },
+    {
+      value: "jeepay_wxpay",
+      labelZh: "Jeepay 微信",
+      labelEn: "Jeepay WeChat Pay",
     },
   ],
 };
@@ -224,6 +236,8 @@ const PAYMENT_VISIBLE_METHOD_SOURCE_ALIASES: Record<
     official: "official_alipay",
     easypay_alipay: "easypay_alipay",
     easypay: "easypay_alipay",
+    jeepay_alipay: "jeepay_alipay",
+    jeepay: "jeepay_alipay",
   },
   wxpay: {
     official_wxpay: "official_wxpay",
@@ -233,6 +247,8 @@ const PAYMENT_VISIBLE_METHOD_SOURCE_ALIASES: Record<
     official: "official_wxpay",
     easypay_wxpay: "easypay_wxpay",
     easypay: "easypay_wxpay",
+    jeepay_wxpay: "jeepay_wxpay",
+    jeepay: "jeepay_wxpay",
   },
 };
 const WECHAT_CONNECT_MODE_OPTIONS: WeChatConnectModeOption[] = [
@@ -428,6 +444,14 @@ export function deriveWeChatConnectStoredMode(
 export interface SystemSettings {
   // Registration settings
   registration_enabled: boolean;
+  password_login_disabled: boolean;
+  oidc_user_sync_enabled: boolean;
+  oidc_drift_invalidation_enabled: boolean;
+  oidc_user_sync_admin_url: string;
+  oidc_user_sync_realm: string;
+  oidc_user_sync_client_id: string;
+  oidc_user_sync_client_secret_configured: boolean;
+  oauth_signup_bypass_registration: boolean;
   email_verify_enabled: boolean;
   registration_email_suffix_whitelist: string[];
   registration_email_domain_quota_enabled: boolean;
@@ -455,6 +479,14 @@ export interface SystemSettings {
   affiliate_rebate_duration_days: number;
   affiliate_rebate_per_invitee_cap: number;
   affiliate_admin_recharge_enabled: boolean;
+  affiliate_inviter_signup_reward: number;
+  affiliate_inviter_signup_reward_cap: number;
+  affiliate_invitee_signup_reward: number;
+  region_block_enabled: boolean;
+  region_block_frontend_enabled: boolean;
+  region_block_api_enabled: boolean;
+  region_block_codes: string;
+  region_block_headers: string;
   default_concurrency: number;
   default_user_rpm_limit: number;
   default_subscriptions: DefaultSubscriptionSetting[];
@@ -607,9 +639,17 @@ export interface SystemSettings {
   oidc_connect_allowed_signing_algs: string;
   oidc_connect_clock_skew_seconds: number;
   oidc_connect_require_email_verified: boolean;
+  oidc_connect_token_exchange_allowed_clients: string;
   oidc_connect_userinfo_email_path: string;
   oidc_connect_userinfo_id_path: string;
   oidc_connect_userinfo_username_path: string;
+  // 新前端（console）独立 OIDC 登录配置
+  oidc_connect_console_enabled: boolean;
+  oidc_connect_console_provider_name: string;
+  oidc_connect_console_client_id: string;
+  oidc_connect_console_client_secret_configured: boolean;
+  oidc_connect_console_redirect_url: string;
+  oidc_connect_console_frontend_redirect_url: string;
   github_oauth_enabled: boolean;
   github_oauth_client_id: string;
   github_oauth_client_secret_configured: boolean;
@@ -701,6 +741,7 @@ export interface SystemSettings {
   payment_recharge_bonus_tiers?: RechargeBonusTier[];
   payment_recharge_bonus_mode?: string;
   payment_recharge_bonus_notice?: string;
+  payment_currency_exchange_rates: string;
   payment_load_balance_strategy: string;
   payment_product_name_prefix: string;
   payment_product_name_suffix: string;
@@ -787,6 +828,14 @@ export interface SystemSettings {
 export interface UpdateSettingsRequest {
   registration_enabled?: boolean;
   email_verify_enabled?: boolean;
+  password_login_disabled?: boolean;
+  oidc_user_sync_enabled?: boolean;
+  oidc_drift_invalidation_enabled?: boolean;
+  oidc_user_sync_admin_url?: string;
+  oidc_user_sync_realm?: string;
+  oidc_user_sync_client_id?: string;
+  oidc_user_sync_client_secret?: string;
+  oauth_signup_bypass_registration?: boolean;
   registration_email_suffix_whitelist?: string[];
   registration_email_domain_quota_enabled?: boolean;
   promo_code_enabled?: boolean;
@@ -808,6 +857,14 @@ export interface UpdateSettingsRequest {
   affiliate_rebate_duration_days?: number;
   affiliate_rebate_per_invitee_cap?: number;
   affiliate_admin_recharge_enabled?: boolean;
+  affiliate_inviter_signup_reward?: number;
+  affiliate_inviter_signup_reward_cap?: number;
+  affiliate_invitee_signup_reward?: number;
+  region_block_enabled?: boolean;
+  region_block_frontend_enabled?: boolean;
+  region_block_api_enabled?: boolean;
+  region_block_codes?: string;
+  region_block_headers?: string;
   default_concurrency?: number;
   default_user_rpm_limit?: number;
   default_subscriptions?: DefaultSubscriptionSetting[];
@@ -943,12 +1000,19 @@ export interface UpdateSettingsRequest {
   oidc_connect_scopes?: string;
   oidc_connect_redirect_url?: string;
   oidc_connect_frontend_redirect_url?: string;
+  oidc_connect_console_enabled?: boolean;
+  oidc_connect_console_provider_name?: string;
+  oidc_connect_console_client_id?: string;
+  oidc_connect_console_client_secret?: string;
+  oidc_connect_console_redirect_url?: string;
+  oidc_connect_console_frontend_redirect_url?: string;
   oidc_connect_token_auth_method?: string;
   oidc_connect_use_pkce?: boolean;
   oidc_connect_validate_id_token?: boolean;
   oidc_connect_allowed_signing_algs?: string;
   oidc_connect_clock_skew_seconds?: number;
   oidc_connect_require_email_verified?: boolean;
+  oidc_connect_token_exchange_allowed_clients?: string;
   oidc_connect_userinfo_email_path?: string;
   oidc_connect_userinfo_id_path?: string;
   oidc_connect_userinfo_username_path?: string;
@@ -1025,6 +1089,7 @@ export interface UpdateSettingsRequest {
   payment_recharge_bonus_tiers?: RechargeBonusTier[];
   payment_recharge_bonus_mode?: string;
   payment_recharge_bonus_notice?: string;
+  payment_currency_exchange_rates?: string;
   payment_load_balance_strategy?: string;
   payment_product_name_prefix?: string;
   payment_product_name_suffix?: string;
@@ -1639,6 +1704,12 @@ export async function resetWebSearchUsage(payload: {
 }
 
 export const settingsAPI = {
+  invalidateAllSessions(): Promise<{ message: string; affected_users: number }> {
+    return apiClient.post('/admin/settings/invalidate-all-sessions') as Promise<{
+      message: string;
+      affected_users: number;
+    }>;
+  },
   getSettings,
   updateSettings,
   testSmtpConnection,

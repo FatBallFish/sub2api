@@ -528,6 +528,93 @@ func (s *adminServiceImpl) BatchUpdateLimits(ctx context.Context, userIDs []int6
 	return affected, nil
 }
 
+// GetUsersAuthIdentities 批量取用户绑定的三方登录身份（排除本地 email 身份），
+// 供管理端用户列表展示「关联的三方登录」列。
+func (s *adminServiceImpl) GetUsersAuthIdentities(ctx context.Context, userIDs []int64) (map[int64][]AdminAuthIdentity, error) {
+	out := make(map[int64][]AdminAuthIdentity, len(userIDs))
+	if s.entClient == nil || len(userIDs) == 0 {
+		return out, nil
+	}
+	records, err := s.entClient.AuthIdentity.Query().
+		Where(
+			authidentity.UserIDIn(userIDs...),
+			authidentity.ProviderTypeNEQ("email"),
+		).
+		Order(dbent.Asc(authidentity.FieldProviderType), dbent.Asc(authidentity.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list user auth identities: %w", err)
+	}
+	for _, r := range records {
+		issuer := ""
+		if r.Issuer != nil {
+			issuer = *r.Issuer
+		}
+		out[r.UserID] = append(out[r.UserID], AdminAuthIdentity{
+			ID:              r.ID,
+			ProviderType:    r.ProviderType,
+			ProviderKey:     r.ProviderKey,
+			ProviderSubject: r.ProviderSubject,
+			Issuer:          issuer,
+		})
+	}
+	return out, nil
+}
+
+// UnbindUserAuthIdentity 解绑用户的一条三方登录身份（禁止删除本地 email 身份）。
+func (s *adminServiceImpl) UnbindUserAuthIdentity(ctx context.Context, userID, identityID int64) error {
+	if s.entClient == nil {
+		return ErrServiceUnavailable
+	}
+	n, err := s.entClient.AuthIdentity.Delete().
+		Where(
+			authidentity.IDEQ(identityID),
+			authidentity.UserID(userID),
+			authidentity.ProviderTypeNEQ("email"),
+		).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("unbind auth identity: %w", err)
+	}
+	if n == 0 {
+		return infraerrors.NotFound("AUTH_IDENTITY_NOT_FOUND", "auth identity not found")
+	}
+	return nil
+}
+
+// BatchUpdateStatus 批量启用/禁用用户。admin 账号与已是目标状态的用户由 SQL 跳过；
+// 禁用立即生效依赖 auth 缓存失效 + JWT 中间件的 IsActive 校验，与单个更新口径一致。
+func (s *adminServiceImpl) BatchUpdateStatus(ctx context.Context, userIDs []int64, status string) (int, error) {
+	if status != StatusActive && status != StatusDisabled {
+		return 0, fmt.Errorf("invalid status: %q", status)
+	}
+	cleaned := make([]int64, 0, len(userIDs))
+	seen := make(map[int64]struct{}, len(userIDs))
+	for _, userID := range userIDs {
+		if userID <= 0 {
+			continue
+		}
+		if _, ok := seen[userID]; ok {
+			continue
+		}
+		seen[userID] = struct{}{}
+		cleaned = append(cleaned, userID)
+	}
+	if len(cleaned) == 0 {
+		return 0, nil
+	}
+	affected, err := s.userRepo.BatchUpdateStatus(ctx, cleaned, status)
+	if err != nil {
+		return 0, err
+	}
+	if s.authCacheInvalidator != nil {
+		for _, userID := range cleaned {
+			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
+		}
+	}
+	return affected, nil
+}
+
 func (s *adminServiceImpl) UpdateUserBalance(ctx context.Context, userID int64, balance float64, operation string, notes string) (*User, error) {
 	// 余额调整必须走原子接口：先读后整行写回会把并发的计费扣款覆盖掉。
 	var (

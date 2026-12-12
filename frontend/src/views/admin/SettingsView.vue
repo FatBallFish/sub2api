@@ -1411,6 +1411,40 @@
                 <Toggle v-model="form.registration_enabled" />
               </div>
 
+              <!-- OAuth signup bypass -->
+              <div
+                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
+              >
+                <div>
+                  <label class="font-medium text-gray-900 dark:text-white">{{
+                    t("admin.settings.registration.oauthSignupBypass")
+                  }}</label>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{
+                      t("admin.settings.registration.oauthSignupBypassHint")
+                    }}
+                  </p>
+                </div>
+                <Toggle v-model="form.oauth_signup_bypass_registration" />
+              </div>
+
+              <!-- Password login disable -->
+              <div
+                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
+              >
+                <div>
+                  <label class="font-medium text-gray-900 dark:text-white">{{
+                    t("admin.settings.registration.passwordLoginDisabled")
+                  }}</label>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{
+                      t("admin.settings.registration.passwordLoginDisabledHint")
+                    }}
+                  </p>
+                </div>
+                <Toggle v-model="form.password_login_disabled" />
+              </div>
+
               <!-- Email Verification -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -3634,6 +3668,285 @@
                   </div>
                 </div>
 
+                <!-- 新前端（console）独立 OIDC 登录 -->
+                <div
+                  class="rounded-xl border border-gray-200 p-5 dark:border-dark-700"
+                >
+                  <div class="mb-4">
+                    <h4
+                      class="text-sm font-semibold text-gray-900 dark:text-white"
+                    >
+                      {{ t("admin.settings.oidc.console.title") }}
+                    </h4>
+                    <p
+                      class="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                    >
+                      {{ t("admin.settings.oidc.console.description") }}
+                    </p>
+                  </div>
+                  <div class="mb-4 flex items-center justify-between">
+                    <div>
+                      <label
+                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.enable") }}
+                      </label>
+                      <p
+                        class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{ t("admin.settings.oidc.console.enableHint") }}
+                      </p>
+                    </div>
+                    <Toggle v-model="form.oidc_connect_console_enabled" />
+                  </div>
+                  <div
+                    v-if="form.oidc_connect_console_enabled"
+                    class="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                  >
+                    <div>
+                      <label
+                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.providerName") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_connect_console_provider_name"
+                        type="text"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          t('admin.settings.oidc.console.providerNamePlaceholder')
+                        "
+                      />
+                      <p
+                        class="mt-1.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{ t("admin.settings.oidc.console.providerNameHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label
+                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.clientId") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_connect_console_client_id"
+                        type="text"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          t('admin.settings.oidc.console.clientIdPlaceholder')
+                        "
+                      />
+                      <p
+                        class="mt-1.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{ t("admin.settings.oidc.console.clientIdHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label
+                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.clientSecret") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_connect_console_client_secret"
+                        type="password"
+                        autocomplete="new-password"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          form.oidc_connect_console_client_secret_configured
+                            ? t(
+                                'admin.settings.oidc.console.clientSecretConfiguredPlaceholder',
+                              )
+                            : t(
+                                'admin.settings.oidc.console.clientSecretPlaceholder',
+                              )
+                        "
+                      />
+                      <p
+                        class="mt-1.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{
+                          form.oidc_connect_console_client_secret_configured
+                            ? t(
+                                'admin.settings.oidc.console.clientSecretConfiguredHint',
+                              )
+                            : t('admin.settings.oidc.console.clientSecretHint')
+                        }}
+                      </p>
+                    </div>
+                    <div>
+                      <label
+                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.redirectUrl") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_connect_console_redirect_url"
+                        type="url"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          t('admin.settings.oidc.console.redirectUrlPlaceholder')
+                        "
+                      />
+                      <p
+                        class="mt-1.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{ t("admin.settings.oidc.console.redirectUrlHint") }}
+                      </p>
+                    </div>
+                    <div class="lg:col-span-2">
+                      <label
+                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.console.frontendRedirectUrl") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_connect_console_frontend_redirect_url"
+                        type="text"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          t(
+                            'admin.settings.oidc.console.frontendRedirectUrlPlaceholder',
+                          )
+                        "
+                      />
+                      <p
+                        class="mt-1.5 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {{
+                          t("admin.settings.oidc.console.frontendRedirectUrlHint")
+                        }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 登录/改密时自动同步到 OIDC（Keycloak） -->
+                <div
+                  class="rounded-xl border border-gray-200 p-5 dark:border-dark-700"
+                >
+                  <div class="mb-4">
+                    <h4
+                      class="text-sm font-semibold text-gray-900 dark:text-white"
+                    >
+                      {{ t("admin.settings.oidc.userSync.title") }}
+                    </h4>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.oidc.userSync.description") }}
+                    </p>
+                  </div>
+                  <div class="mb-4 flex items-center justify-between">
+                    <div>
+                      <label
+                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.userSync.enable") }}
+                      </label>
+                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.oidc.userSync.enableHint") }}
+                      </p>
+                    </div>
+                    <Toggle v-model="form.oidc_user_sync_enabled" />
+                  </div>
+                  <div class="mb-4 flex items-center justify-between">
+                    <div>
+                      <label
+                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {{ t("admin.settings.oidc.userSync.driftInvalidation") }}
+                      </label>
+                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.oidc.userSync.driftInvalidationHint") }}
+                      </p>
+                    </div>
+                    <Toggle v-model="form.oidc_drift_invalidation_enabled" />
+                  </div>
+                  <div
+                    v-if="form.oidc_user_sync_enabled"
+                    class="grid grid-cols-1 gap-6 lg:grid-cols-2"
+                  >
+                    <div>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.oidc.userSync.adminUrl") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_user_sync_admin_url"
+                        type="url"
+                        class="input font-mono text-sm"
+                        :placeholder="t('admin.settings.oidc.userSync.adminUrlPlaceholder')"
+                      />
+                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.oidc.userSync.adminUrlHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.oidc.userSync.realm") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_user_sync_realm"
+                        type="text"
+                        class="input font-mono text-sm"
+                        :placeholder="t('admin.settings.oidc.userSync.realmPlaceholder')"
+                      />
+                    </div>
+                    <div>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.oidc.userSync.clientId") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_user_sync_client_id"
+                        type="text"
+                        class="input font-mono text-sm"
+                        :placeholder="t('admin.settings.oidc.userSync.clientIdPlaceholder')"
+                      />
+                    </div>
+                    <div>
+                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.oidc.userSync.clientSecret") }}
+                      </label>
+                      <input
+                        v-model="form.oidc_user_sync_client_secret"
+                        type="password"
+                        autocomplete="new-password"
+                        class="input font-mono text-sm"
+                        :placeholder="
+                          form.oidc_user_sync_client_secret_configured
+                            ? t('admin.settings.oidc.userSync.clientSecretConfiguredPlaceholder')
+                            : t('admin.settings.oidc.userSync.clientSecretPlaceholder')
+                        "
+                      />
+                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.oidc.userSync.clientSecretHint") }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 失效所有账号登录态 -->
+                <div
+                  class="rounded-xl border border-red-200 p-5 dark:border-red-900/50"
+                >
+                  <div class="mb-3">
+                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">
+                      {{ t("admin.settings.sessions.invalidateTitle") }}
+                    </h4>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.sessions.invalidateHint") }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-sm bg-red-600 text-white hover:bg-red-700"
+                    :disabled="invalidatingSessions"
+                    @click="invalidateAllSessions"
+                  >
+                    {{ invalidatingSessions ? t('common.processing') : t('admin.settings.sessions.invalidateButton') }}
+                  </button>
+                </div>
+
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
                   <div>
                     <label
@@ -3728,6 +4041,26 @@
                       v-model="form.oidc_connect_require_email_verified"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label
+                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.oidc.tokenExchangeAllowedClients") }}
+                  </label>
+                  <input
+                    v-model="form.oidc_connect_token_exchange_allowed_clients"
+                    type="text"
+                    class="input font-mono text-sm"
+                    data-testid="oidc-connect-token-exchange-allowed-clients"
+                    :placeholder="
+                      t('admin.settings.oidc.tokenExchangeAllowedClientsPlaceholder')
+                    "
+                  />
+                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.oidc.tokenExchangeAllowedClientsHint") }}
+                  </p>
                 </div>
 
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -7571,6 +7904,54 @@
                 </p>
               </div>
 
+              <div class="grid gap-4 md:grid-cols-3">
+                <div>
+                  <label class="input-label">
+                    {{ t('admin.settings.features.affiliate.inviterSignupReward') }}
+                  </label>
+                  <input
+                    v-model.number="form.affiliate_inviter_signup_reward"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="input"
+                  />
+                  <p class="mt-1 text-xs text-gray-400">
+                    {{ t('admin.settings.features.affiliate.inviterSignupRewardDesc') }}
+                  </p>
+                </div>
+                <div>
+                  <label class="input-label">
+                    {{ t('admin.settings.features.affiliate.inviterSignupRewardCap') }}
+                  </label>
+                  <input
+                    v-model.number="form.affiliate_inviter_signup_reward_cap"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="input"
+                  />
+                  <p class="mt-1 text-xs text-gray-400">
+                    {{ t('admin.settings.features.affiliate.inviterSignupRewardCapDesc') }}
+                  </p>
+                </div>
+                <div>
+                  <label class="input-label">
+                    {{ t('admin.settings.features.affiliate.inviteeSignupReward') }}
+                  </label>
+                  <input
+                    v-model.number="form.affiliate_invitee_signup_reward"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    class="input"
+                  />
+                  <p class="mt-1 text-xs text-gray-400">
+                    {{ t('admin.settings.features.affiliate.inviteeSignupRewardDesc') }}
+                  </p>
+                </div>
+              </div>
+
               <!-- 专属用户管理 -->
               <div class="border-t border-gray-100 pt-6 dark:border-dark-700">
                 <div class="mb-3 flex items-center justify-between">
@@ -7702,6 +8083,83 @@
                     </button>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Region block feature card -->
+        <div class="card">
+          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.settings.features.regionBlock.title') }}
+            </h2>
+            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              {{ t('admin.settings.features.regionBlock.description') }}
+            </p>
+          </div>
+          <div class="space-y-5 p-6">
+            <div class="flex items-center justify-between">
+              <div>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.regionBlock.enabled') }}
+                </label>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.regionBlock.enabledHint') }}
+                </p>
+              </div>
+              <Toggle v-model="form.region_block_enabled" />
+            </div>
+            <div v-if="form.region_block_enabled" class="grid gap-4 md:grid-cols-2">
+              <div class="flex items-center justify-between rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                <div>
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {{ t('admin.settings.features.regionBlock.frontendEnabled') }}
+                  </label>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.regionBlock.frontendEnabledHint') }}
+                  </p>
+                </div>
+                <Toggle v-model="form.region_block_frontend_enabled" />
+              </div>
+              <div class="flex items-center justify-between rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+                <div>
+                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {{ t('admin.settings.features.regionBlock.apiEnabled') }}
+                  </label>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.regionBlock.apiEnabledHint') }}
+                  </p>
+                </div>
+                <Toggle v-model="form.region_block_api_enabled" />
+              </div>
+              <div>
+                <label class="input-label">
+                  {{ t('admin.settings.features.regionBlock.codes') }}
+                </label>
+                <input
+                  v-model="form.region_block_codes"
+                  type="text"
+                  class="input"
+                  placeholder="CN,IR"
+                />
+                <p class="mt-1 text-xs text-gray-400">
+                  {{ t('admin.settings.features.regionBlock.codesHint') }}
+                </p>
+              </div>
+              <div>
+                <label class="input-label">
+                  {{ t('admin.settings.features.regionBlock.headers') }}
+                </label>
+                <input
+                  v-model="form.region_block_headers"
+                  type="text"
+                  class="input"
+                  placeholder="CF-IPCountry,X-Country-Code,X-Geo-Country"
+                />
+                <p class="mt-1 text-xs text-gray-400">
+                  {{ t('admin.settings.features.regionBlock.headersHint') }}
+                </p>
               </div>
             </div>
           </div>
@@ -8139,6 +8597,20 @@
                       }}
                     </p>
                   </div>
+                  <div class="md:col-span-2">
+                    <label class="input-label">{{
+                      t("admin.settings.payment.currencyExchangeRates")
+                    }}</label>
+                    <input
+                      v-model="form.payment_currency_exchange_rates"
+                      type="text"
+                      class="input"
+                      placeholder="USD:CNY=7.20,CNY:USD=0.13888889"
+                    />
+                    <p class="mt-0.5 text-xs text-gray-400">
+                      {{ t("admin.settings.payment.currencyExchangeRatesHint") }}
+                    </p>
+                  </div>
                   <div>
                     <label class="input-label"
                       >{{ t("admin.settings.payment.orderTimeout") }}
@@ -8377,6 +8849,51 @@
                         />
                       </svg>
                     </a>
+                  </p>
+                </div>
+                <div
+                  v-if="
+                    isPaymentTypeEnabled('alipay') ||
+                    isPaymentTypeEnabled('wxpay')
+                  "
+                  class="grid grid-cols-1 gap-3 md:grid-cols-2"
+                >
+                  <div v-if="isPaymentTypeEnabled('alipay')">
+                    <label class="input-label">{{
+                      t("admin.settings.payment.visibleAlipaySource")
+                    }}</label>
+                    <Select
+                      v-model="form.payment_visible_method_alipay_source"
+                      :options="visibleAlipaySourceOptions"
+                    />
+                    <label class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                      <input
+                        v-model="form.payment_visible_method_alipay_enabled"
+                        type="checkbox"
+                        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      {{ t("admin.settings.payment.visibleMethodEnabled") }}
+                    </label>
+                  </div>
+                  <div v-if="isPaymentTypeEnabled('wxpay')">
+                    <label class="input-label">{{
+                      t("admin.settings.payment.visibleWxpaySource")
+                    }}</label>
+                    <Select
+                      v-model="form.payment_visible_method_wxpay_source"
+                      :options="visibleWxpaySourceOptions"
+                    />
+                    <label class="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                      <input
+                        v-model="form.payment_visible_method_wxpay_enabled"
+                        type="checkbox"
+                        class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                      />
+                      {{ t("admin.settings.payment.visibleMethodEnabled") }}
+                    </label>
+                  </div>
+                  <p class="md:col-span-2 text-xs text-gray-400 dark:text-gray-500">
+                    {{ t("admin.settings.payment.visibleMethodSourceHint") }}
                   </p>
                 </div>
                 <!-- Row 5: Help image + text -->
@@ -8955,6 +9472,7 @@ import {
   deriveWeChatConnectStoredMode,
   normalizeDefaultSubscriptionSettings,
   resolveWeChatConnectModeCapabilities,
+  getPaymentVisibleMethodSourceOptions,
 } from "@/api/admin/settings";
 import type {
   AuthSourceDefaultsState,
@@ -9020,7 +9538,6 @@ import { extractApiErrorMessage, extractI18nErrorMessage } from "@/utils/apiErro
 import { formatBalanceRechargeMultiplier } from "@/utils/rechargeBonus";
 import { useAppStore } from "@/stores";
 import { useAdminSettingsStore } from "@/stores/adminSettings";
-import { normalizeVisibleMethod } from "@/components/payment/paymentFlow";
 import {
   isRegistrationEmailSuffixDomainValid,
   normalizeRegistrationEmailSuffixDomain,
@@ -9135,6 +9652,24 @@ const { copyToClipboard } = useClipboard();
 const loading = ref(true);
 const loadFailed = ref(false);
 const saving = ref(false);
+const invalidatingSessions = ref(false);
+
+async function invalidateAllSessions() {
+  if (invalidatingSessions.value) return;
+  if (!window.confirm(t('admin.settings.sessions.invalidateConfirm'))) return;
+  invalidatingSessions.value = true;
+  try {
+    const result = await adminAPI.settings.invalidateAllSessions();
+    appStore.showSuccess(
+      t('admin.settings.sessions.invalidated', { count: result.affected_users ?? 0 })
+    );
+  } catch (error: unknown) {
+    const err = error as { response?: { data?: { message?: string } } };
+    appStore.showError(err.response?.data?.message || t('admin.settings.sessions.invalidateFailed'));
+  } finally {
+    invalidatingSessions.value = false;
+  }
+}
 const testingSmtp = ref(false);
 const sendingTestEmail = ref(false);
 const smtpPasswordManuallyEdited = ref(false);
@@ -9704,6 +10239,8 @@ type SettingsForm = Omit<
   wechat_connect_mp_enabled: boolean;
   wechat_connect_mobile_enabled: boolean;
   oidc_connect_client_secret: string;
+  oidc_connect_console_client_secret: string;
+  oidc_user_sync_client_secret: string;
   github_oauth_client_secret: string;
   google_oauth_client_secret: string;
   force_email_on_third_party_signup: boolean;
@@ -9742,6 +10279,15 @@ function platformQuotaRows(map: DefaultPlatformQuotasMap | undefined): string[] 
 
 const form = reactive<SettingsForm>({
   registration_enabled: true,
+  oauth_signup_bypass_registration: false,
+  password_login_disabled: false,
+  oidc_user_sync_enabled: false,
+  oidc_drift_invalidation_enabled: true,
+  oidc_user_sync_admin_url: "",
+  oidc_user_sync_realm: "",
+  oidc_user_sync_client_id: "",
+  oidc_user_sync_client_secret: "",
+  oidc_user_sync_client_secret_configured: false,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
   registration_email_domain_quota_enabled: false,
@@ -9769,6 +10315,14 @@ const form = reactive<SettingsForm>({
   affiliate_rebate_duration_days: 0,
   affiliate_rebate_per_invitee_cap: 0,
   affiliate_admin_recharge_enabled: false,
+  affiliate_inviter_signup_reward: 0,
+  affiliate_inviter_signup_reward_cap: 0,
+  affiliate_invitee_signup_reward: 0,
+  region_block_enabled: false,
+  region_block_frontend_enabled: false,
+  region_block_api_enabled: false,
+  region_block_codes: "",
+  region_block_headers: "CF-IPCountry,X-Country-Code,X-Geo-Country",
   default_concurrency: 1,
   default_subscriptions: [],
   force_email_on_third_party_signup: false,
@@ -9800,6 +10354,7 @@ const form = reactive<SettingsForm>({
   payment_recharge_bonus_tiers: [],
   payment_recharge_bonus_mode: "bonus",
   payment_recharge_bonus_notice: "",
+  payment_currency_exchange_rates: "USD:CNY=7.20,CNY:USD=0.13888889",
   payment_enabled_types: [],
   payment_help_image_url: "",
   payment_help_text: "",
@@ -9926,9 +10481,17 @@ const form = reactive<SettingsForm>({
   oidc_connect_allowed_signing_algs: "RS256,ES256,PS256",
   oidc_connect_clock_skew_seconds: 120,
   oidc_connect_require_email_verified: false,
+  oidc_connect_token_exchange_allowed_clients: "",
   oidc_connect_userinfo_email_path: "",
   oidc_connect_userinfo_id_path: "",
   oidc_connect_userinfo_username_path: "",
+  oidc_connect_console_enabled: false,
+  oidc_connect_console_provider_name: "",
+  oidc_connect_console_client_id: "",
+  oidc_connect_console_client_secret: "",
+  oidc_connect_console_client_secret_configured: false,
+  oidc_connect_console_redirect_url: "",
+  oidc_connect_console_frontend_redirect_url: "/auth/oauth/callback",
   // GitHub / Google 邮箱快捷登录
   github_oauth_enabled: false,
   github_oauth_client_id: "",
@@ -11444,6 +12007,14 @@ async function saveSettings() {
 
     const payload: UpdateSettingsRequest = {
       registration_enabled: form.registration_enabled,
+      oauth_signup_bypass_registration: form.oauth_signup_bypass_registration,
+      password_login_disabled: form.password_login_disabled,
+      oidc_user_sync_enabled: form.oidc_user_sync_enabled,
+      oidc_drift_invalidation_enabled: form.oidc_drift_invalidation_enabled,
+      oidc_user_sync_admin_url: form.oidc_user_sync_admin_url,
+      oidc_user_sync_realm: form.oidc_user_sync_realm,
+      oidc_user_sync_client_id: form.oidc_user_sync_client_id,
+      oidc_user_sync_client_secret: form.oidc_user_sync_client_secret || undefined,
       email_verify_enabled: form.email_verify_enabled,
       registration_email_suffix_whitelist:
         registrationEmailSuffixWhitelistTags.value.map((suffix) =>
@@ -11476,6 +12047,14 @@ async function saveSettings() {
       affiliate_rebate_duration_days: Math.max(0, Math.min(3650, Math.floor(Number(form.affiliate_rebate_duration_days) || 0))),
       affiliate_rebate_per_invitee_cap: Math.max(0, Number(form.affiliate_rebate_per_invitee_cap) || 0),
       affiliate_admin_recharge_enabled: form.affiliate_admin_recharge_enabled,
+      affiliate_inviter_signup_reward: Math.max(0, Number(form.affiliate_inviter_signup_reward) || 0),
+      affiliate_inviter_signup_reward_cap: Math.max(0, Number(form.affiliate_inviter_signup_reward_cap) || 0),
+      affiliate_invitee_signup_reward: Math.max(0, Number(form.affiliate_invitee_signup_reward) || 0),
+      region_block_enabled: form.region_block_enabled,
+      region_block_frontend_enabled: form.region_block_frontend_enabled,
+      region_block_api_enabled: form.region_block_api_enabled,
+      region_block_codes: form.region_block_codes,
+      region_block_headers: form.region_block_headers,
       default_concurrency: form.default_concurrency,
       default_subscriptions: normalizedDefaultSubscriptions,
       force_email_on_third_party_signup: form.force_email_on_third_party_signup,
@@ -11592,10 +12171,20 @@ async function saveSettings() {
       oidc_connect_clock_skew_seconds: form.oidc_connect_clock_skew_seconds,
       oidc_connect_require_email_verified:
         form.oidc_connect_require_email_verified,
+      oidc_connect_token_exchange_allowed_clients:
+        form.oidc_connect_token_exchange_allowed_clients,
       oidc_connect_userinfo_email_path: form.oidc_connect_userinfo_email_path,
       oidc_connect_userinfo_id_path: form.oidc_connect_userinfo_id_path,
       oidc_connect_userinfo_username_path:
         form.oidc_connect_userinfo_username_path,
+      oidc_connect_console_enabled: form.oidc_connect_console_enabled,
+      oidc_connect_console_provider_name: form.oidc_connect_console_provider_name,
+      oidc_connect_console_client_id: form.oidc_connect_console_client_id,
+      oidc_connect_console_client_secret:
+        form.oidc_connect_console_client_secret || undefined,
+      oidc_connect_console_redirect_url: form.oidc_connect_console_redirect_url,
+      oidc_connect_console_frontend_redirect_url:
+        form.oidc_connect_console_frontend_redirect_url,
       github_oauth_enabled: form.github_oauth_enabled,
       github_oauth_client_id: form.github_oauth_client_id,
       github_oauth_client_secret:
@@ -11689,6 +12278,8 @@ async function saveSettings() {
       ),
       payment_recharge_bonus_mode: form.payment_recharge_bonus_mode,
       payment_recharge_bonus_notice: form.payment_recharge_bonus_notice,
+      payment_currency_exchange_rates:
+        form.payment_currency_exchange_rates?.trim() || "",
       payment_enabled_types: form.payment_enabled_types,
       payment_load_balance_strategy: form.payment_load_balance_strategy,
       payment_product_name_prefix: form.payment_product_name_prefix,
@@ -12532,8 +13123,11 @@ const allPaymentTypes = computed(() => [
   { value: "easypay", label: t("payment.methods.easypay") },
   { value: "alipay", label: t("payment.methods.alipay") },
   { value: "wxpay", label: t("payment.methods.wxpay") },
+  { value: "paypal", label: t("payment.methods.paypal") },
   { value: "stripe", label: t("payment.methods.stripe") },
   { value: "airwallex", label: t("payment.methods.airwallex") },
+  { value: "jeepay", label: t("payment.methods.jeepay") },
+  { value: "creem", label: t("payment.methods.creem") },
 ]);
 
 function isPaymentTypeEnabled(type: string): boolean {
@@ -12542,6 +13136,20 @@ function isPaymentTypeEnabled(type: string): boolean {
 
 const hasAnyPaymentTypeEnabled = computed(
   () => form.payment_enabled_types.length > 0,
+);
+
+const visibleAlipaySourceOptions = computed(() =>
+  getPaymentVisibleMethodSourceOptions("alipay").map((option) => ({
+    value: option.value,
+    label: localText(option.labelZh, option.labelEn),
+  })),
+);
+
+const visibleWxpaySourceOptions = computed(() =>
+  getPaymentVisibleMethodSourceOptions("wxpay").map((option) => ({
+    value: option.value,
+    label: localText(option.labelZh, option.labelEn),
+  })),
 );
 
 function togglePaymentType(type: string) {
@@ -12591,6 +13199,8 @@ const providerKeyOptions = computed(() => [
   { value: "wxpay", label: t("admin.settings.payment.providerWxpay") },
   { value: "stripe", label: t("admin.settings.payment.providerStripe") },
   { value: "airwallex", label: t("admin.settings.payment.providerAirwallex") },
+  { value: "jeepay", label: t("admin.settings.payment.providerJeepay") },
+	{ value: "creem", label: t("admin.settings.payment.providerCreem") },
 ]);
 
 const enabledProviderKeyOptions = computed(() => {
@@ -12634,76 +13244,10 @@ type ProviderEnablementCandidate = Pick<
   "id" | "provider_key" | "supported_types" | "enabled" | "name"
 >;
 
-function getProviderVisibleMethods(
-  provider: ProviderEnablementCandidate,
-): Array<"alipay" | "wxpay"> {
-  if (!provider.enabled) {
-    return [];
-  }
-
-  const supportedTypes = Array.isArray(provider.supported_types)
-    ? provider.supported_types
-    : [];
-  const methods = new Set<"alipay" | "wxpay">();
-  const addMethod = (type: string) => {
-    const method = normalizeVisibleMethod(type);
-    if (method === "alipay" || method === "wxpay") {
-      methods.add(method);
-    }
-  };
-
-  if (provider.provider_key === "alipay") {
-    if (supportedTypes.length === 0) {
-      methods.add("alipay");
-    } else {
-      supportedTypes.forEach((type) => {
-        if (normalizeVisibleMethod(type) === "alipay") {
-          methods.add("alipay");
-        }
-      });
-    }
-  } else if (provider.provider_key === "wxpay") {
-    if (supportedTypes.length === 0) {
-      methods.add("wxpay");
-    } else {
-      supportedTypes.forEach((type) => {
-        if (normalizeVisibleMethod(type) === "wxpay") {
-          methods.add("wxpay");
-        }
-      });
-    }
-  } else if (provider.provider_key === "easypay") {
-    supportedTypes.forEach(addMethod);
-  }
-
-  return Array.from(methods);
-}
-
 function findProviderEnablementConflict(
   candidate: ProviderEnablementCandidate,
 ): { method: "alipay" | "wxpay"; conflicting: ProviderInstance } | null {
-  const claimedMethods = getProviderVisibleMethods(candidate);
-  if (claimedMethods.length === 0) {
-    return null;
-  }
-
-  for (const other of providers.value) {
-    if (other.id === candidate.id || !other.enabled) {
-      continue;
-    }
-
-    const otherMethods = getProviderVisibleMethods(other);
-    const matchedMethod = claimedMethods.find((method) =>
-      otherMethods.includes(method),
-    );
-    if (matchedMethod) {
-      return {
-        method: matchedMethod,
-        conflicting: other,
-      };
-    }
-  }
-
+  void candidate;
   return null;
 }
 

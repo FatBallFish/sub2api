@@ -210,6 +210,14 @@ func (h *AuthHandler) emailOAuthCallbackWithProfile(
 		return
 	}
 
+	// GitHub/Google 等三方登录联动：在 OIDC 侧补建账号（不设密码，由用户后续
+	// 自行设置），与其他注册入口保持同一身份源。
+	if provider == "github" || provider == "google" {
+		h.oidcSyncAsync(strings.ToLower(strings.TrimSpace(profile.Email)), func(ctx context.Context, svc *service.OIDCUserSyncService, email string) {
+			svc.SyncLoginWithoutPassword(ctx, email)
+		})
+	}
+
 	fragment := url.Values{}
 	fragment.Set("access_token", tokenPair.AccessToken)
 	fragment.Set("refresh_token", tokenPair.RefreshToken)
@@ -312,7 +320,7 @@ func (h *AuthHandler) createEmailOAuthRegistrationPendingSession(
 		"error":                     pendingError,
 		"choice_reason":             choiceReason,
 		"adoption_required":         false,
-		"create_account_allowed":    true,
+		"create_account_allowed":    h.oauthCreateAccountAllowed(c.Request.Context()),
 		"existing_account_bindable": false,
 		"force_email_on_signup":     true,
 		"invitation_required":       invitationRequired,
@@ -345,7 +353,7 @@ type completeEmailOAuthRequest struct {
 func (h *AuthHandler) completeEmailOAuthRegistration(c *gin.Context, provider string) {
 	var req completeEmailOAuthRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 

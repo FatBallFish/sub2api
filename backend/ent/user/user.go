@@ -25,6 +25,8 @@ const (
 	FieldEmail = "email"
 	// FieldPasswordHash holds the string denoting the password_hash field in the database.
 	FieldPasswordHash = "password_hash"
+	// FieldPasswordUserSet holds the string denoting the password_user_set field in the database.
+	FieldPasswordUserSet = "password_user_set"
 	// FieldRole holds the string denoting the role field in the database.
 	FieldRole = "role"
 	// FieldBalance holds the string denoting the balance field in the database.
@@ -47,6 +49,12 @@ const (
 	FieldTotpEnabledAt = "totp_enabled_at"
 	// FieldSignupSource holds the string denoting the signup_source field in the database.
 	FieldSignupSource = "signup_source"
+	// FieldOidcSyncedAt holds the string denoting the oidc_synced_at field in the database.
+	FieldOidcSyncedAt = "oidc_synced_at"
+	// FieldOidcPasswordCredAt holds the string denoting the oidc_password_cred_at field in the database.
+	FieldOidcPasswordCredAt = "oidc_password_cred_at"
+	// FieldOidcPasswordDrift holds the string denoting the oidc_password_drift field in the database.
+	FieldOidcPasswordDrift = "oidc_password_drift"
 	// FieldLastLoginAt holds the string denoting the last_login_at field in the database.
 	FieldLastLoginAt = "last_login_at"
 	// FieldLastActiveAt holds the string denoting the last_active_at field in the database.
@@ -85,6 +93,10 @@ const (
 	EdgePromoCodeUsages = "promo_code_usages"
 	// EdgePaymentOrders holds the string denoting the payment_orders edge name in mutations.
 	EdgePaymentOrders = "payment_orders"
+	// EdgeGlobalPlanSubscriptions holds the string denoting the global_plan_subscriptions edge name in mutations.
+	EdgeGlobalPlanSubscriptions = "global_plan_subscriptions"
+	// EdgeAssignedGlobalPlanSubscriptions holds the string denoting the assigned_global_plan_subscriptions edge name in mutations.
+	EdgeAssignedGlobalPlanSubscriptions = "assigned_global_plan_subscriptions"
 	// EdgeAuthIdentities holds the string denoting the auth_identities edge name in mutations.
 	EdgeAuthIdentities = "auth_identities"
 	// EdgePendingAuthSessions holds the string denoting the pending_auth_sessions edge name in mutations.
@@ -163,6 +175,20 @@ const (
 	PaymentOrdersInverseTable = "payment_orders"
 	// PaymentOrdersColumn is the table column denoting the payment_orders relation/edge.
 	PaymentOrdersColumn = "user_id"
+	// GlobalPlanSubscriptionsTable is the table that holds the global_plan_subscriptions relation/edge.
+	GlobalPlanSubscriptionsTable = "user_global_plan_subscriptions"
+	// GlobalPlanSubscriptionsInverseTable is the table name for the UserGlobalPlanSubscription entity.
+	// It exists in this package in order to avoid circular dependency with the "userglobalplansubscription" package.
+	GlobalPlanSubscriptionsInverseTable = "user_global_plan_subscriptions"
+	// GlobalPlanSubscriptionsColumn is the table column denoting the global_plan_subscriptions relation/edge.
+	GlobalPlanSubscriptionsColumn = "user_id"
+	// AssignedGlobalPlanSubscriptionsTable is the table that holds the assigned_global_plan_subscriptions relation/edge.
+	AssignedGlobalPlanSubscriptionsTable = "user_global_plan_subscriptions"
+	// AssignedGlobalPlanSubscriptionsInverseTable is the table name for the UserGlobalPlanSubscription entity.
+	// It exists in this package in order to avoid circular dependency with the "userglobalplansubscription" package.
+	AssignedGlobalPlanSubscriptionsInverseTable = "user_global_plan_subscriptions"
+	// AssignedGlobalPlanSubscriptionsColumn is the table column denoting the assigned_global_plan_subscriptions relation/edge.
+	AssignedGlobalPlanSubscriptionsColumn = "assigned_by"
 	// AuthIdentitiesTable is the table that holds the auth_identities relation/edge.
 	AuthIdentitiesTable = "auth_identities"
 	// AuthIdentitiesInverseTable is the table name for the AuthIdentity entity.
@@ -201,6 +227,7 @@ var Columns = []string{
 	FieldDeletedAt,
 	FieldEmail,
 	FieldPasswordHash,
+	FieldPasswordUserSet,
 	FieldRole,
 	FieldBalance,
 	FieldFrozenBalance,
@@ -212,6 +239,9 @@ var Columns = []string{
 	FieldTotpEnabled,
 	FieldTotpEnabledAt,
 	FieldSignupSource,
+	FieldOidcSyncedAt,
+	FieldOidcPasswordCredAt,
+	FieldOidcPasswordDrift,
 	FieldLastLoginAt,
 	FieldLastActiveAt,
 	FieldRestrictPublicGroups,
@@ -257,6 +287,8 @@ var (
 	EmailValidator func(string) error
 	// PasswordHashValidator is a validator for the "password_hash" field. It is called by the builders before save.
 	PasswordHashValidator func(string) error
+	// DefaultPasswordUserSet holds the default value on creation for the "password_user_set" field.
+	DefaultPasswordUserSet bool
 	// DefaultRole holds the default value on creation for the "role" field.
 	DefaultRole string
 	// RoleValidator is a validator for the "role" field. It is called by the builders before save.
@@ -283,6 +315,8 @@ var (
 	DefaultSignupSource string
 	// SignupSourceValidator is a validator for the "signup_source" field. It is called by the builders before save.
 	SignupSourceValidator func(string) error
+	// DefaultOidcPasswordDrift holds the default value on creation for the "oidc_password_drift" field.
+	DefaultOidcPasswordDrift bool
 	// DefaultRestrictPublicGroups holds the default value on creation for the "restrict_public_groups" field.
 	DefaultRestrictPublicGroups bool
 	// DefaultBalanceNotifyEnabled holds the default value on creation for the "balance_notify_enabled" field.
@@ -328,6 +362,11 @@ func ByEmail(opts ...sql.OrderTermOption) OrderOption {
 // ByPasswordHash orders the results by the password_hash field.
 func ByPasswordHash(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPasswordHash, opts...).ToFunc()
+}
+
+// ByPasswordUserSet orders the results by the password_user_set field.
+func ByPasswordUserSet(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPasswordUserSet, opts...).ToFunc()
 }
 
 // ByRole orders the results by the role field.
@@ -383,6 +422,21 @@ func ByTotpEnabledAt(opts ...sql.OrderTermOption) OrderOption {
 // BySignupSource orders the results by the signup_source field.
 func BySignupSource(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSignupSource, opts...).ToFunc()
+}
+
+// ByOidcSyncedAt orders the results by the oidc_synced_at field.
+func ByOidcSyncedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOidcSyncedAt, opts...).ToFunc()
+}
+
+// ByOidcPasswordCredAt orders the results by the oidc_password_cred_at field.
+func ByOidcPasswordCredAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOidcPasswordCredAt, opts...).ToFunc()
+}
+
+// ByOidcPasswordDrift orders the results by the oidc_password_drift field.
+func ByOidcPasswordDrift(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOidcPasswordDrift, opts...).ToFunc()
 }
 
 // ByLastLoginAt orders the results by the last_login_at field.
@@ -570,6 +624,34 @@ func ByPaymentOrders(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByGlobalPlanSubscriptionsCount orders the results by global_plan_subscriptions count.
+func ByGlobalPlanSubscriptionsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newGlobalPlanSubscriptionsStep(), opts...)
+	}
+}
+
+// ByGlobalPlanSubscriptions orders the results by global_plan_subscriptions terms.
+func ByGlobalPlanSubscriptions(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newGlobalPlanSubscriptionsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByAssignedGlobalPlanSubscriptionsCount orders the results by assigned_global_plan_subscriptions count.
+func ByAssignedGlobalPlanSubscriptionsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newAssignedGlobalPlanSubscriptionsStep(), opts...)
+	}
+}
+
+// ByAssignedGlobalPlanSubscriptions orders the results by assigned_global_plan_subscriptions terms.
+func ByAssignedGlobalPlanSubscriptions(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newAssignedGlobalPlanSubscriptionsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByAuthIdentitiesCount orders the results by auth_identities count.
 func ByAuthIdentitiesCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -693,6 +775,20 @@ func newPaymentOrdersStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(PaymentOrdersInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, PaymentOrdersTable, PaymentOrdersColumn),
+	)
+}
+func newGlobalPlanSubscriptionsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(GlobalPlanSubscriptionsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, GlobalPlanSubscriptionsTable, GlobalPlanSubscriptionsColumn),
+	)
+}
+func newAssignedGlobalPlanSubscriptionsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(AssignedGlobalPlanSubscriptionsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, AssignedGlobalPlanSubscriptionsTable, AssignedGlobalPlanSubscriptionsColumn),
 	)
 }
 func newAuthIdentitiesStep() *sqlgraph.Step {

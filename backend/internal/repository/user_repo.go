@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"sort"
 	"strings"
 	"time"
@@ -304,7 +305,9 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 		updateOp = updateOp.SetNotes(userIn.Notes)
 	}
 	if fields.PasswordHash {
-		updateOp = updateOp.SetPasswordHash(userIn.PasswordHash)
+		// 走到这里的密码均来自用户/管理员主动设置（改密、重置、管理员改用户），
+		// 标记为用户已知，供解绑最后一个三方登录时判定邮箱密码登录可用。
+		updateOp = updateOp.SetPasswordHash(userIn.PasswordHash).SetPasswordUserSet(true)
 	}
 	if fields.Role {
 		updateOp = updateOp.SetRole(userIn.Role)
@@ -566,6 +569,18 @@ func (r *userRepository) ListWithFilters(ctx context.Context, params pagination.
 		q = q.Where(dbuser.HasAllowedGroupsWith(
 			dbgroup.NameContainsFold(filters.GroupName),
 		))
+	}
+
+	switch filters.AuthIdentity {
+	case "any":
+		q = q.Where(dbuser.HasAuthIdentitiesWith(authidentity.ProviderTypeNEQ("email")))
+	case "none":
+		q = q.Where(dbuser.Not(dbuser.HasAuthIdentitiesWith(authidentity.ProviderTypeNEQ("email"))))
+	case "oidc", "github", "google", "linuxdo", "wechat", "dingtalk":
+		q = q.Where(dbuser.HasAuthIdentitiesWith(authidentity.ProviderTypeEQ(filters.AuthIdentity)))
+	case "":
+	default:
+		return nil, nil, infraerrors.BadRequest("INVALID_AUTH_IDENTITY_FILTER", "invalid auth identity filter: "+filters.AuthIdentity)
 	}
 
 	if filters.APIKeyGroupID > 0 {
@@ -1217,6 +1232,26 @@ func (r *userRepository) BatchUpdateLimits(ctx context.Context, userIDs []int64,
 	return int(affected), nil
 }
 
+// BatchUpdateStatus 批量修改用户状态；admin 账号一律跳过（防锁死，与单个更新口径一致）。
+func (r *userRepository) BatchUpdateStatus(ctx context.Context, userIDs []int64, status string) (int, error) {
+	if len(userIDs) == 0 || (status != service.StatusActive && status != service.StatusDisabled) {
+		return 0, nil
+	}
+	res, err := r.sql.ExecContext(ctx, `
+		UPDATE users
+		SET status = $1, updated_at = NOW()
+		WHERE id = ANY($2)
+			AND deleted_at IS NULL
+			AND role != 'admin'
+			AND status != $1
+	`, status, pq.Array(userIDs))
+	if err != nil {
+		return 0, fmt.Errorf("batch update user status: %w", err)
+	}
+	affected, _ := res.RowsAffected()
+	return int(affected), nil
+}
+
 func (r *userRepository) ExistsByEmail(ctx context.Context, email string) (bool, error) {
 	return r.client.User.Query().Where(userEmailLookupPredicate(email)).Exist(ctx)
 }
@@ -1328,6 +1363,7 @@ func (r *userRepository) UpdateEmailWithAliasGuard(
 	if _, err := client.User.UpdateOneID(userID).
 		SetEmail(email).
 		SetPasswordHash(passwordHash).
+		SetPasswordUserSet(true).
 		Save(ctx); err != nil {
 		return translatePersistenceError(err, service.ErrUserNotFound, service.ErrEmailExists)
 	}

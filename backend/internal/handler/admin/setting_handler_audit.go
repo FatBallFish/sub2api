@@ -254,6 +254,24 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.OIDCConnectEnabled != after.OIDCConnectEnabled {
 		changed = append(changed, "oidc_connect_enabled")
 	}
+	if before.OAuthSignupBypassRegistration != after.OAuthSignupBypassRegistration {
+		changed = append(changed, "oauth_signup_bypass_registration")
+	}
+	if before.PasswordLoginDisabled != after.PasswordLoginDisabled {
+		changed = append(changed, "password_login_disabled")
+	}
+	if before.OIDCUserSyncEnabled != after.OIDCUserSyncEnabled {
+		changed = append(changed, "oidc_user_sync_enabled")
+	}
+	if before.OIDCUserSyncAdminURL != after.OIDCUserSyncAdminURL {
+		changed = append(changed, "oidc_user_sync_admin_url")
+	}
+	if before.OIDCUserSyncRealm != after.OIDCUserSyncRealm {
+		changed = append(changed, "oidc_user_sync_realm")
+	}
+	if before.OIDCUserSyncClientID != after.OIDCUserSyncClientID {
+		changed = append(changed, "oidc_user_sync_client_id")
+	}
 	if before.OIDCConnectProviderName != after.OIDCConnectProviderName {
 		changed = append(changed, "oidc_connect_provider_name")
 	}
@@ -308,6 +326,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.OIDCConnectRequireEmailVerified != after.OIDCConnectRequireEmailVerified {
 		changed = append(changed, "oidc_connect_require_email_verified")
 	}
+	if before.OIDCConnectTokenExchangeClients != after.OIDCConnectTokenExchangeClients {
+		changed = append(changed, "oidc_connect_token_exchange_allowed_clients")
+	}
 	if before.OIDCConnectUserInfoEmailPath != after.OIDCConnectUserInfoEmailPath {
 		changed = append(changed, "oidc_connect_userinfo_email_path")
 	}
@@ -316,6 +337,21 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.OIDCConnectUserInfoUsernamePath != after.OIDCConnectUserInfoUsernamePath {
 		changed = append(changed, "oidc_connect_userinfo_username_path")
+	}
+	if before.OIDCConnectConsoleEnabled != after.OIDCConnectConsoleEnabled {
+		changed = append(changed, "oidc_connect_console_enabled")
+	}
+	if before.OIDCConnectConsoleProviderName != after.OIDCConnectConsoleProviderName {
+		changed = append(changed, "oidc_connect_console_provider_name")
+	}
+	if before.OIDCConnectConsoleClientID != after.OIDCConnectConsoleClientID {
+		changed = append(changed, "oidc_connect_console_client_id")
+	}
+	if before.OIDCConnectConsoleRedirectURL != after.OIDCConnectConsoleRedirectURL {
+		changed = append(changed, "oidc_connect_console_redirect_url")
+	}
+	if before.OIDCConnectConsoleFrontendRedirectURL != after.OIDCConnectConsoleFrontendRedirectURL {
+		changed = append(changed, "oidc_connect_console_frontend_redirect_url")
 	}
 	if before.SiteName != after.SiteName {
 		changed = append(changed, "site_name")
@@ -364,6 +400,30 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.AdminRechargeRebateEnabled != after.AdminRechargeRebateEnabled {
 		changed = append(changed, "affiliate_admin_recharge_enabled")
+	}
+	if before.AffiliateInviterSignupReward != after.AffiliateInviterSignupReward {
+		changed = append(changed, "affiliate_inviter_signup_reward")
+	}
+	if before.AffiliateInviterSignupRewardCap != after.AffiliateInviterSignupRewardCap {
+		changed = append(changed, "affiliate_inviter_signup_reward_cap")
+	}
+	if before.AffiliateInviteeSignupReward != after.AffiliateInviteeSignupReward {
+		changed = append(changed, "affiliate_invitee_signup_reward")
+	}
+	if before.RegionBlockEnabled != after.RegionBlockEnabled {
+		changed = append(changed, "region_block_enabled")
+	}
+	if before.RegionBlockFrontendEnabled != after.RegionBlockFrontendEnabled {
+		changed = append(changed, "region_block_frontend_enabled")
+	}
+	if before.RegionBlockAPIEnabled != after.RegionBlockAPIEnabled {
+		changed = append(changed, "region_block_api_enabled")
+	}
+	if before.RegionBlockCodes != after.RegionBlockCodes {
+		changed = append(changed, "region_block_codes")
+	}
+	if before.RegionBlockHeaders != after.RegionBlockHeaders {
+		changed = append(changed, "region_block_headers")
 	}
 	if !equalDefaultSubscriptions(before.DefaultSubscriptions, after.DefaultSubscriptions) {
 		changed = append(changed, "default_subscriptions")

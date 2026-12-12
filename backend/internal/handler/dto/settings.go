@@ -115,28 +115,44 @@ type SystemSettings struct {
 	WeChatConnectRedirectURL               string `json:"wechat_connect_redirect_url"`
 	WeChatConnectFrontendRedirectURL       string `json:"wechat_connect_frontend_redirect_url"`
 
-	OIDCConnectEnabled                bool   `json:"oidc_connect_enabled"`
-	OIDCConnectProviderName           string `json:"oidc_connect_provider_name"`
-	OIDCConnectClientID               string `json:"oidc_connect_client_id"`
-	OIDCConnectClientSecretConfigured bool   `json:"oidc_connect_client_secret_configured"`
-	OIDCConnectIssuerURL              string `json:"oidc_connect_issuer_url"`
-	OIDCConnectDiscoveryURL           string `json:"oidc_connect_discovery_url"`
-	OIDCConnectAuthorizeURL           string `json:"oidc_connect_authorize_url"`
-	OIDCConnectTokenURL               string `json:"oidc_connect_token_url"`
-	OIDCConnectUserInfoURL            string `json:"oidc_connect_userinfo_url"`
-	OIDCConnectJWKSURL                string `json:"oidc_connect_jwks_url"`
-	OIDCConnectScopes                 string `json:"oidc_connect_scopes"`
-	OIDCConnectRedirectURL            string `json:"oidc_connect_redirect_url"`
-	OIDCConnectFrontendRedirectURL    string `json:"oidc_connect_frontend_redirect_url"`
-	OIDCConnectTokenAuthMethod        string `json:"oidc_connect_token_auth_method"`
-	OIDCConnectUsePKCE                bool   `json:"oidc_connect_use_pkce"`
-	OIDCConnectValidateIDToken        bool   `json:"oidc_connect_validate_id_token"`
-	OIDCConnectAllowedSigningAlgs     string `json:"oidc_connect_allowed_signing_algs"`
-	OIDCConnectClockSkewSeconds       int    `json:"oidc_connect_clock_skew_seconds"`
-	OIDCConnectRequireEmailVerified   bool   `json:"oidc_connect_require_email_verified"`
-	OIDCConnectUserInfoEmailPath      string `json:"oidc_connect_userinfo_email_path"`
-	OIDCConnectUserInfoIDPath         string `json:"oidc_connect_userinfo_id_path"`
-	OIDCConnectUserInfoUsernamePath   string `json:"oidc_connect_userinfo_username_path"`
+	OIDCConnectEnabled                 bool   `json:"oidc_connect_enabled"`
+	OAuthSignupBypassRegistration      bool   `json:"oauth_signup_bypass_registration"`
+	PasswordLoginDisabled              bool   `json:"password_login_disabled"`
+	OIDCUserSyncEnabled                bool   `json:"oidc_user_sync_enabled"`
+	OIDCDriftInvalidationEnabled       bool   `json:"oidc_drift_invalidation_enabled"`
+	OIDCUserSyncAdminURL               string `json:"oidc_user_sync_admin_url"`
+	OIDCUserSyncRealm                  string `json:"oidc_user_sync_realm"`
+	OIDCUserSyncClientID               string `json:"oidc_user_sync_client_id"`
+	OIDCUserSyncClientSecretConfigured bool   `json:"oidc_user_sync_client_secret_configured"`
+	OIDCConnectProviderName            string `json:"oidc_connect_provider_name"`
+	OIDCConnectClientID                string `json:"oidc_connect_client_id"`
+	OIDCConnectClientSecretConfigured  bool   `json:"oidc_connect_client_secret_configured"`
+	OIDCConnectIssuerURL               string `json:"oidc_connect_issuer_url"`
+	OIDCConnectDiscoveryURL            string `json:"oidc_connect_discovery_url"`
+	OIDCConnectAuthorizeURL            string `json:"oidc_connect_authorize_url"`
+	OIDCConnectTokenURL                string `json:"oidc_connect_token_url"`
+	OIDCConnectUserInfoURL             string `json:"oidc_connect_userinfo_url"`
+	OIDCConnectJWKSURL                 string `json:"oidc_connect_jwks_url"`
+	OIDCConnectScopes                  string `json:"oidc_connect_scopes"`
+	OIDCConnectRedirectURL             string `json:"oidc_connect_redirect_url"`
+	OIDCConnectFrontendRedirectURL     string `json:"oidc_connect_frontend_redirect_url"`
+	OIDCConnectTokenAuthMethod         string `json:"oidc_connect_token_auth_method"`
+	OIDCConnectUsePKCE                 bool   `json:"oidc_connect_use_pkce"`
+	OIDCConnectValidateIDToken         bool   `json:"oidc_connect_validate_id_token"`
+	OIDCConnectAllowedSigningAlgs      string `json:"oidc_connect_allowed_signing_algs"`
+	OIDCConnectClockSkewSeconds        int    `json:"oidc_connect_clock_skew_seconds"`
+	OIDCConnectRequireEmailVerified    bool   `json:"oidc_connect_require_email_verified"`
+	OIDCConnectTokenExchangeClients    string `json:"oidc_connect_token_exchange_allowed_clients"`
+	OIDCConnectUserInfoEmailPath       string `json:"oidc_connect_userinfo_email_path"`
+	OIDCConnectUserInfoIDPath          string `json:"oidc_connect_userinfo_id_path"`
+	OIDCConnectUserInfoUsernamePath    string `json:"oidc_connect_userinfo_username_path"`
+
+	OIDCConnectConsoleEnabled                bool   `json:"oidc_connect_console_enabled"`
+	OIDCConnectConsoleProviderName           string `json:"oidc_connect_console_provider_name"`
+	OIDCConnectConsoleClientID               string `json:"oidc_connect_console_client_id"`
+	OIDCConnectConsoleClientSecretConfigured bool   `json:"oidc_connect_console_client_secret_configured"`
+	OIDCConnectConsoleRedirectURL            string `json:"oidc_connect_console_redirect_url"`
+	OIDCConnectConsoleFrontendRedirectURL    string `json:"oidc_connect_console_frontend_redirect_url"`
 
 	GitHubOAuthEnabled                bool   `json:"github_oauth_enabled"`
 	GitHubOAuthClientID               string `json:"github_oauth_client_id"`
@@ -165,15 +181,23 @@ type SystemSettings struct {
 	CustomMenuItems             []CustomMenuItem `json:"custom_menu_items"`
 	CustomEndpoints             []CustomEndpoint `json:"custom_endpoints"`
 
-	DefaultConcurrency           int                          `json:"default_concurrency"`
-	DefaultBalance               float64                      `json:"default_balance"`
-	AffiliateRebateRate          float64                      `json:"affiliate_rebate_rate"`
-	AffiliateRebateFreezeHours   int                          `json:"affiliate_rebate_freeze_hours"`
-	AffiliateRebateDurationDays  int                          `json:"affiliate_rebate_duration_days"`
-	AffiliateRebatePerInviteeCap float64                      `json:"affiliate_rebate_per_invitee_cap"`
-	AdminRechargeRebateEnabled   bool                         `json:"affiliate_admin_recharge_enabled"`
-	DefaultUserRPMLimit          int                          `json:"default_user_rpm_limit"`
-	DefaultSubscriptions         []DefaultSubscriptionSetting `json:"default_subscriptions"`
+	DefaultConcurrency              int                          `json:"default_concurrency"`
+	DefaultBalance                  float64                      `json:"default_balance"`
+	AffiliateRebateRate             float64                      `json:"affiliate_rebate_rate"`
+	AffiliateRebateFreezeHours      int                          `json:"affiliate_rebate_freeze_hours"`
+	AffiliateRebateDurationDays     int                          `json:"affiliate_rebate_duration_days"`
+	AffiliateRebatePerInviteeCap    float64                      `json:"affiliate_rebate_per_invitee_cap"`
+	AdminRechargeRebateEnabled      bool                         `json:"affiliate_admin_recharge_enabled"`
+	AffiliateInviterSignupReward    float64                      `json:"affiliate_inviter_signup_reward"`
+	AffiliateInviterSignupRewardCap float64                      `json:"affiliate_inviter_signup_reward_cap"`
+	AffiliateInviteeSignupReward    float64                      `json:"affiliate_invitee_signup_reward"`
+	RegionBlockEnabled              bool                         `json:"region_block_enabled"`
+	RegionBlockFrontendEnabled      bool                         `json:"region_block_frontend_enabled"`
+	RegionBlockAPIEnabled           bool                         `json:"region_block_api_enabled"`
+	RegionBlockCodes                string                       `json:"region_block_codes"`
+	RegionBlockHeaders              string                       `json:"region_block_headers"`
+	DefaultUserRPMLimit             int                          `json:"default_user_rpm_limit"`
+	DefaultSubscriptions            []DefaultSubscriptionSetting `json:"default_subscriptions"`
 
 	// Model fallback configuration
 	EnableModelFallback      bool   `json:"enable_model_fallback"`
@@ -280,14 +304,15 @@ type SystemSettings struct {
 	PaymentSubscriptionUSDToCNYRate  float64  `json:"payment_subscription_usd_to_cny_rate"`
 	PaymentRechargeFeeRate           float64  `json:"payment_recharge_fee_rate"`
 	// 充值赠送阶梯与活动文案
-	PaymentRechargeBonusTiers  []RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
-	PaymentRechargeBonusMode   string              `json:"payment_recharge_bonus_mode"`
-	PaymentRechargeBonusNotice string              `json:"payment_recharge_bonus_notice"`
-	PaymentLoadBalanceStrat    string              `json:"payment_load_balance_strategy"`
-	PaymentProductNamePrefix   string              `json:"payment_product_name_prefix"`
-	PaymentProductNameSuffix   string              `json:"payment_product_name_suffix"`
-	PaymentHelpImageURL        string              `json:"payment_help_image_url"`
-	PaymentHelpText            string              `json:"payment_help_text"`
+	PaymentRechargeBonusTiers    []RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
+	PaymentRechargeBonusMode     string              `json:"payment_recharge_bonus_mode"`
+	PaymentRechargeBonusNotice   string              `json:"payment_recharge_bonus_notice"`
+	PaymentCurrencyExchangeRates string              `json:"payment_currency_exchange_rates"`
+	PaymentLoadBalanceStrat      string              `json:"payment_load_balance_strategy"`
+	PaymentProductNamePrefix     string              `json:"payment_product_name_prefix"`
+	PaymentProductNameSuffix     string              `json:"payment_product_name_suffix"`
+	PaymentHelpImageURL          string              `json:"payment_help_image_url"`
+	PaymentHelpText              string              `json:"payment_help_text"`
 
 	// Cancel rate limit
 	PaymentCancelRateLimitEnabled bool   `json:"payment_cancel_rate_limit_enabled"`
@@ -412,6 +437,9 @@ type PublicSettings struct {
 	WeChatOAuthMobileEnabled            bool                     `json:"wechat_oauth_mobile_enabled"`
 	OIDCOAuthEnabled                    bool                     `json:"oidc_oauth_enabled"`
 	OIDCOAuthProviderName               string                   `json:"oidc_oauth_provider_name"`
+	OIDCConsoleOAuthEnabled             bool                     `json:"oidc_console_oauth_enabled"`
+	PasswordLoginDisabled               bool                     `json:"password_login_disabled"`
+	OIDCConsoleOAuthProviderName        string                   `json:"oidc_console_oauth_provider_name"`
 	GitHubOAuthEnabled                  bool                     `json:"github_oauth_enabled"`
 	GoogleOAuthEnabled                  bool                     `json:"google_oauth_enabled"`
 	BackendModeEnabled                  bool                     `json:"backend_mode_enabled"`
@@ -451,6 +479,10 @@ type PublicSettings struct {
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
+
+	RegionBlockFrontendEnabled bool   `json:"region_block_frontend_enabled"`
+	RegionBlockFrontendBlocked bool   `json:"region_block_frontend_blocked"`
+	RegionBlockCurrentRegion   string `json:"region_block_current_region"`
 }
 
 type LoginAgreementDocument struct {

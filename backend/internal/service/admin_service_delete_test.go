@@ -34,6 +34,7 @@ type userRepoStub struct {
 	domainCountErr       error
 	domainLimitErr       error
 	domainLimitedCreates int
+	balanceUpdates       map[int64]float64
 }
 
 func (s *userRepoStub) CountUsersByEmailDomain(_ context.Context, domain string) (int, error) {
@@ -168,7 +169,27 @@ func (s *userRepoStub) UpdateUserLastActiveAt(ctx context.Context, userID int64,
 }
 
 func (s *userRepoStub) UpdateBalance(ctx context.Context, id int64, amount float64) error {
-	panic("unexpected UpdateBalance call")
+	if s.balanceUpdates == nil {
+		s.balanceUpdates = make(map[int64]float64)
+	}
+	s.balanceUpdates[id] += amount
+	updated := map[*User]struct{}{}
+	if s.user != nil && s.user.ID == id {
+		s.user.Balance += amount
+		updated[s.user] = struct{}{}
+	}
+	if s.usersByEmail != nil {
+		for _, user := range s.usersByEmail {
+			if user != nil && user.ID == id {
+				if _, ok := updated[user]; ok {
+					continue
+				}
+				user.Balance += amount
+				updated[user] = struct{}{}
+			}
+		}
+	}
+	return nil
 }
 
 func (s *userRepoStub) DeductBalance(ctx context.Context, id int64, amount float64) error {
@@ -190,6 +211,10 @@ func (s *userRepoStub) UpdateConcurrency(ctx context.Context, id int64, amount i
 func (s *userRepoStub) BatchSetConcurrency(context.Context, []int64, int) (int, error) { return 0, nil }
 func (s *userRepoStub) BatchAddConcurrency(context.Context, []int64, int) (int, error) { return 0, nil }
 func (s *userRepoStub) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
+	return 0, nil
+}
+
+func (s *userRepoStub) BatchUpdateStatus(context.Context, []int64, string) (int, error) {
 	return 0, nil
 }
 
@@ -363,6 +388,10 @@ func (s *proxyRepoStub) Delete(ctx context.Context, id int64) error {
 	return s.deleteErr
 }
 
+func (s *proxyRepoStub) BatchUpdateStatus(ctx context.Context, ids []int64, status string) (int, error) {
+	panic("unexpected BatchUpdateStatus call")
+}
+
 func (s *proxyRepoStub) List(ctx context.Context, params pagination.PaginationParams) ([]Proxy, *pagination.PaginationResult, error) {
 	panic("unexpected List call")
 }
@@ -486,6 +515,10 @@ func (s *redeemRepoStub) ListByUserPaginated(ctx context.Context, userID int64, 
 
 func (s *redeemRepoStub) SumPositiveBalanceByUser(ctx context.Context, userID int64) (float64, error) {
 	panic("unexpected SumPositiveBalanceByUser call")
+}
+
+func (s *redeemRepoStub) SumByUserAndType(ctx context.Context, userID int64, codeType string) (float64, error) {
+	panic("unexpected SumByUserAndType call")
 }
 
 type subscriptionInvalidateCall struct {

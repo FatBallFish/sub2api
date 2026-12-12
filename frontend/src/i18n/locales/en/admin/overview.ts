@@ -425,6 +425,42 @@ export default {
       invitesDescription: 'View site-wide inviter and invitee relationships',
       rebatesDescription: 'View every affiliate rebate accrual from recharge orders, redeem codes, and admin recharges',
       transfersDescription: 'View affiliate quota transfers into balance and offline withdrawals',
+      bindRelation: {
+        button: 'Set invite relation',
+        title: 'Set invite relation manually',
+        inviter: 'Inviter',
+        inviterPlaceholder: 'Search inviter by email/username...',
+        invitee: 'Invitee',
+        inviteePlaceholder: 'Search invitee by email/username...',
+        currentBinding: 'This user already has an inviter. Check "force change" to submit.',
+        forceChangeHint: 'Force change inviter (the previous relation is unbound but kept in history)',
+        invitedAt: 'Invite time',
+        invitedAtHint: 'Rebate expiry = invite time + global rebate duration; backdate when recording a missed invite',
+        bindAction: 'Save binding',
+        changeAction: 'Force change',
+        selfInviteError: 'The inviter cannot be the invitee themselves',
+        noUserFound: 'No user found',
+        success: 'Invite relation saved',
+        failed: 'Failed to save invite relation'
+      },
+      inviteTree: {
+        viewAction: 'View chain',
+        title: 'Invite chain',
+        description: 'Traced up from the selected node to the root, with every descendant expanded:',
+        root: 'Root',
+        focus: 'Current',
+        deletedUser: 'Deleted',
+        childrenCount: '{count} invited',
+        truncated: 'Tree truncated (first 500 nodes shown)'
+      },
+      unbind: {
+        button: 'Unbind ({count})',
+        title: 'Unbind invite relations',
+        confirm: 'Unbind {count} selected invite relations? The inviter and invitee will no longer be linked; historical invite and rebate records are kept, and accrued rebates remain withdrawable.',
+        confirmAction: 'Unbind',
+        success: 'Unbound {count} invite relations',
+        failed: 'Failed to unbind invite relations'
+      },
       errors: {
         loadFailed: 'Failed to load affiliate records',
         AFFILIATE_QUOTA_INSUFFICIENT: 'Insufficient available affiliate quota',
@@ -439,6 +475,11 @@ export default {
         invitee: 'Invitee',
         user: 'User',
         affCode: 'Invite Code',
+        status: 'Status',
+        statusAll: 'All Statuses',
+        statusActive: 'Active',
+        statusUnbound: 'Unbound',
+        chainAction: 'Chain',
         order: 'Order',
         totalRebate: 'Total Rebate',
         orderAmount: 'Top-up Amount',
@@ -504,6 +545,21 @@ export default {
         success: 'Deleted {count} users',
         failed: 'Failed to delete {count} users. They remain selected for retry.'
       },
+      bulkDisable: {
+        action: 'Disable selected ({count})',
+        title: 'Disable selected users',
+        confirm: 'Disable the {count} selected users? Disabled users immediately lose access. Administrator accounts are skipped automatically.',
+        confirmAction: 'Disable',
+        success: 'Disabled {count} users',
+        failed: 'Failed to disable users. Please retry.'
+      },
+      unbindIdentities: {
+        title: 'Unbind Third-party Login',
+        empty: 'No linked third-party identities',
+        unbind: 'Unbind',
+        success: 'Identity unbound',
+        failed: 'Failed to unbind. Please retry.'
+      },
       bulkLimits: {
         action: 'Set limits ({count})',
         title: 'Set user limits',
@@ -534,6 +590,14 @@ export default {
       allGroups: 'All Groups',
       searchGroups: 'Search groups...',
       fuzzySearch: 'Fuzzy search',
+      authIdentityFilter: {
+        title: 'Linked SSO',
+        all: 'SSO: All',
+        linked: 'Linked',
+        notLinked: 'Not linked',
+        wechat: 'WeChat',
+        dingtalk: 'DingTalk'
+      },
       apiKeyGroupFilter: 'API Key Group',
       apiKeyGroupExclusive: 'Exclusive Groups',
       apiKeyGroupPublic: 'Public Groups',
@@ -563,6 +627,8 @@ export default {
       generatePassword: 'Generate random password',
       copyPassword: 'Copy password',
       passwordCopied: 'Password copied',
+      typeAffiliateInviterSignupReward: 'Inviter signup reward',
+      typeAffiliateInviteeSignupReward: 'Invitee signup reward',
       creating: 'Creating...',
       updating: 'Updating...',
       form: {
@@ -598,7 +664,7 @@ export default {
         subscriptions: 'Subscriptions',
         balance: 'Balance',
         balancePlatformQuota: 'Balance (Platform Quota)',
-        usage: 'Usage',
+        authIdentities: 'Linked SSO',        usage: 'Usage',
         usageAnthropic: 'Usage (Claude)',
         usageOpenAI: 'Usage (OpenAI)',
         usageGemini: 'Usage (Gemini)',

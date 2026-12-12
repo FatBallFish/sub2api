@@ -22,6 +22,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/userattributevalue"
+	"github.com/Wei-Shaw/sub2api/ent/userglobalplansubscription"
 	"github.com/Wei-Shaw/sub2api/ent/userplatformquota"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
 )
@@ -85,6 +86,20 @@ func (_c *UserCreate) SetEmail(v string) *UserCreate {
 // SetPasswordHash sets the "password_hash" field.
 func (_c *UserCreate) SetPasswordHash(v string) *UserCreate {
 	_c.mutation.SetPasswordHash(v)
+	return _c
+}
+
+// SetPasswordUserSet sets the "password_user_set" field.
+func (_c *UserCreate) SetPasswordUserSet(v bool) *UserCreate {
+	_c.mutation.SetPasswordUserSet(v)
+	return _c
+}
+
+// SetNillablePasswordUserSet sets the "password_user_set" field if the given value is not nil.
+func (_c *UserCreate) SetNillablePasswordUserSet(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetPasswordUserSet(*v)
+	}
 	return _c
 }
 
@@ -238,6 +253,48 @@ func (_c *UserCreate) SetSignupSource(v string) *UserCreate {
 func (_c *UserCreate) SetNillableSignupSource(v *string) *UserCreate {
 	if v != nil {
 		_c.SetSignupSource(*v)
+	}
+	return _c
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (_c *UserCreate) SetOidcSyncedAt(v time.Time) *UserCreate {
+	_c.mutation.SetOidcSyncedAt(v)
+	return _c
+}
+
+// SetNillableOidcSyncedAt sets the "oidc_synced_at" field if the given value is not nil.
+func (_c *UserCreate) SetNillableOidcSyncedAt(v *time.Time) *UserCreate {
+	if v != nil {
+		_c.SetOidcSyncedAt(*v)
+	}
+	return _c
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (_c *UserCreate) SetOidcPasswordCredAt(v int64) *UserCreate {
+	_c.mutation.SetOidcPasswordCredAt(v)
+	return _c
+}
+
+// SetNillableOidcPasswordCredAt sets the "oidc_password_cred_at" field if the given value is not nil.
+func (_c *UserCreate) SetNillableOidcPasswordCredAt(v *int64) *UserCreate {
+	if v != nil {
+		_c.SetOidcPasswordCredAt(*v)
+	}
+	return _c
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (_c *UserCreate) SetOidcPasswordDrift(v bool) *UserCreate {
+	_c.mutation.SetOidcPasswordDrift(v)
+	return _c
+}
+
+// SetNillableOidcPasswordDrift sets the "oidc_password_drift" field if the given value is not nil.
+func (_c *UserCreate) SetNillableOidcPasswordDrift(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetOidcPasswordDrift(*v)
 	}
 	return _c
 }
@@ -518,6 +575,36 @@ func (_c *UserCreate) AddPaymentOrders(v ...*PaymentOrder) *UserCreate {
 	return _c.AddPaymentOrderIDs(ids...)
 }
 
+// AddGlobalPlanSubscriptionIDs adds the "global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_c *UserCreate) AddGlobalPlanSubscriptionIDs(ids ...int64) *UserCreate {
+	_c.mutation.AddGlobalPlanSubscriptionIDs(ids...)
+	return _c
+}
+
+// AddGlobalPlanSubscriptions adds the "global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_c *UserCreate) AddGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserCreate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddGlobalPlanSubscriptionIDs(ids...)
+}
+
+// AddAssignedGlobalPlanSubscriptionIDs adds the "assigned_global_plan_subscriptions" edge to the UserGlobalPlanSubscription entity by IDs.
+func (_c *UserCreate) AddAssignedGlobalPlanSubscriptionIDs(ids ...int64) *UserCreate {
+	_c.mutation.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+	return _c
+}
+
+// AddAssignedGlobalPlanSubscriptions adds the "assigned_global_plan_subscriptions" edges to the UserGlobalPlanSubscription entity.
+func (_c *UserCreate) AddAssignedGlobalPlanSubscriptions(v ...*UserGlobalPlanSubscription) *UserCreate {
+	ids := make([]int64, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddAssignedGlobalPlanSubscriptionIDs(ids...)
+}
+
 // AddAuthIdentityIDs adds the "auth_identities" edge to the AuthIdentity entity by IDs.
 func (_c *UserCreate) AddAuthIdentityIDs(ids ...int64) *UserCreate {
 	_c.mutation.AddAuthIdentityIDs(ids...)
@@ -614,6 +701,10 @@ func (_c *UserCreate) defaults() error {
 		v := user.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.PasswordUserSet(); !ok {
+		v := user.DefaultPasswordUserSet
+		_c.mutation.SetPasswordUserSet(v)
+	}
 	if _, ok := _c.mutation.Role(); !ok {
 		v := user.DefaultRole
 		_c.mutation.SetRole(v)
@@ -649,6 +740,10 @@ func (_c *UserCreate) defaults() error {
 	if _, ok := _c.mutation.SignupSource(); !ok {
 		v := user.DefaultSignupSource
 		_c.mutation.SetSignupSource(v)
+	}
+	if _, ok := _c.mutation.OidcPasswordDrift(); !ok {
+		v := user.DefaultOidcPasswordDrift
+		_c.mutation.SetOidcPasswordDrift(v)
 	}
 	if _, ok := _c.mutation.RestrictPublicGroups(); !ok {
 		v := user.DefaultRestrictPublicGroups
@@ -701,6 +796,9 @@ func (_c *UserCreate) check() error {
 			return &ValidationError{Name: "password_hash", err: fmt.Errorf(`ent: validator failed for field "User.password_hash": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.PasswordUserSet(); !ok {
+		return &ValidationError{Name: "password_user_set", err: errors.New(`ent: missing required field "User.password_user_set"`)}
+	}
 	if _, ok := _c.mutation.Role(); !ok {
 		return &ValidationError{Name: "role", err: errors.New(`ent: missing required field "User.role"`)}
 	}
@@ -747,6 +845,9 @@ func (_c *UserCreate) check() error {
 		if err := user.SignupSourceValidator(v); err != nil {
 			return &ValidationError{Name: "signup_source", err: fmt.Errorf(`ent: validator failed for field "User.signup_source": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.OidcPasswordDrift(); !ok {
+		return &ValidationError{Name: "oidc_password_drift", err: errors.New(`ent: missing required field "User.oidc_password_drift"`)}
 	}
 	if _, ok := _c.mutation.RestrictPublicGroups(); !ok {
 		return &ValidationError{Name: "restrict_public_groups", err: errors.New(`ent: missing required field "User.restrict_public_groups"`)}
@@ -813,6 +914,10 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 		_spec.SetField(user.FieldPasswordHash, field.TypeString, value)
 		_node.PasswordHash = value
 	}
+	if value, ok := _c.mutation.PasswordUserSet(); ok {
+		_spec.SetField(user.FieldPasswordUserSet, field.TypeBool, value)
+		_node.PasswordUserSet = value
+	}
 	if value, ok := _c.mutation.Role(); ok {
 		_spec.SetField(user.FieldRole, field.TypeString, value)
 		_node.Role = value
@@ -856,6 +961,18 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SignupSource(); ok {
 		_spec.SetField(user.FieldSignupSource, field.TypeString, value)
 		_node.SignupSource = value
+	}
+	if value, ok := _c.mutation.OidcSyncedAt(); ok {
+		_spec.SetField(user.FieldOidcSyncedAt, field.TypeTime, value)
+		_node.OidcSyncedAt = &value
+	}
+	if value, ok := _c.mutation.OidcPasswordCredAt(); ok {
+		_spec.SetField(user.FieldOidcPasswordCredAt, field.TypeInt64, value)
+		_node.OidcPasswordCredAt = &value
+	}
+	if value, ok := _c.mutation.OidcPasswordDrift(); ok {
+		_spec.SetField(user.FieldOidcPasswordDrift, field.TypeBool, value)
+		_node.OidcPasswordDrift = value
 	}
 	if value, ok := _c.mutation.LastLoginAt(); ok {
 		_spec.SetField(user.FieldLastLoginAt, field.TypeTime, value)
@@ -1057,6 +1174,38 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
+	if nodes := _c.mutation.GlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.GlobalPlanSubscriptionsTable,
+			Columns: []string{user.GlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.AssignedGlobalPlanSubscriptionsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.AssignedGlobalPlanSubscriptionsTable,
+			Columns: []string{user.AssignedGlobalPlanSubscriptionsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(userglobalplansubscription.FieldID, field.TypeInt64),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
 	if nodes := _c.mutation.AuthIdentitiesIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -1208,6 +1357,18 @@ func (u *UserUpsert) SetPasswordHash(v string) *UserUpsert {
 // UpdatePasswordHash sets the "password_hash" field to the value that was provided on create.
 func (u *UserUpsert) UpdatePasswordHash() *UserUpsert {
 	u.SetExcluded(user.FieldPasswordHash)
+	return u
+}
+
+// SetPasswordUserSet sets the "password_user_set" field.
+func (u *UserUpsert) SetPasswordUserSet(v bool) *UserUpsert {
+	u.Set(user.FieldPasswordUserSet, v)
+	return u
+}
+
+// UpdatePasswordUserSet sets the "password_user_set" field to the value that was provided on create.
+func (u *UserUpsert) UpdatePasswordUserSet() *UserUpsert {
+	u.SetExcluded(user.FieldPasswordUserSet)
 	return u
 }
 
@@ -1370,6 +1531,60 @@ func (u *UserUpsert) SetSignupSource(v string) *UserUpsert {
 // UpdateSignupSource sets the "signup_source" field to the value that was provided on create.
 func (u *UserUpsert) UpdateSignupSource() *UserUpsert {
 	u.SetExcluded(user.FieldSignupSource)
+	return u
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (u *UserUpsert) SetOidcSyncedAt(v time.Time) *UserUpsert {
+	u.Set(user.FieldOidcSyncedAt, v)
+	return u
+}
+
+// UpdateOidcSyncedAt sets the "oidc_synced_at" field to the value that was provided on create.
+func (u *UserUpsert) UpdateOidcSyncedAt() *UserUpsert {
+	u.SetExcluded(user.FieldOidcSyncedAt)
+	return u
+}
+
+// ClearOidcSyncedAt clears the value of the "oidc_synced_at" field.
+func (u *UserUpsert) ClearOidcSyncedAt() *UserUpsert {
+	u.SetNull(user.FieldOidcSyncedAt)
+	return u
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (u *UserUpsert) SetOidcPasswordCredAt(v int64) *UserUpsert {
+	u.Set(user.FieldOidcPasswordCredAt, v)
+	return u
+}
+
+// UpdateOidcPasswordCredAt sets the "oidc_password_cred_at" field to the value that was provided on create.
+func (u *UserUpsert) UpdateOidcPasswordCredAt() *UserUpsert {
+	u.SetExcluded(user.FieldOidcPasswordCredAt)
+	return u
+}
+
+// AddOidcPasswordCredAt adds v to the "oidc_password_cred_at" field.
+func (u *UserUpsert) AddOidcPasswordCredAt(v int64) *UserUpsert {
+	u.Add(user.FieldOidcPasswordCredAt, v)
+	return u
+}
+
+// ClearOidcPasswordCredAt clears the value of the "oidc_password_cred_at" field.
+func (u *UserUpsert) ClearOidcPasswordCredAt() *UserUpsert {
+	u.SetNull(user.FieldOidcPasswordCredAt)
+	return u
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (u *UserUpsert) SetOidcPasswordDrift(v bool) *UserUpsert {
+	u.Set(user.FieldOidcPasswordDrift, v)
+	return u
+}
+
+// UpdateOidcPasswordDrift sets the "oidc_password_drift" field to the value that was provided on create.
+func (u *UserUpsert) UpdateOidcPasswordDrift() *UserUpsert {
+	u.SetExcluded(user.FieldOidcPasswordDrift)
 	return u
 }
 
@@ -1625,6 +1840,20 @@ func (u *UserUpsertOne) UpdatePasswordHash() *UserUpsertOne {
 	})
 }
 
+// SetPasswordUserSet sets the "password_user_set" field.
+func (u *UserUpsertOne) SetPasswordUserSet(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetPasswordUserSet(v)
+	})
+}
+
+// UpdatePasswordUserSet sets the "password_user_set" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdatePasswordUserSet() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdatePasswordUserSet()
+	})
+}
+
 // SetRole sets the "role" field.
 func (u *UserUpsertOne) SetRole(v string) *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
@@ -1811,6 +2040,69 @@ func (u *UserUpsertOne) SetSignupSource(v string) *UserUpsertOne {
 func (u *UserUpsertOne) UpdateSignupSource() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateSignupSource()
+	})
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (u *UserUpsertOne) SetOidcSyncedAt(v time.Time) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcSyncedAt(v)
+	})
+}
+
+// UpdateOidcSyncedAt sets the "oidc_synced_at" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateOidcSyncedAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcSyncedAt()
+	})
+}
+
+// ClearOidcSyncedAt clears the value of the "oidc_synced_at" field.
+func (u *UserUpsertOne) ClearOidcSyncedAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearOidcSyncedAt()
+	})
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (u *UserUpsertOne) SetOidcPasswordCredAt(v int64) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcPasswordCredAt(v)
+	})
+}
+
+// AddOidcPasswordCredAt adds v to the "oidc_password_cred_at" field.
+func (u *UserUpsertOne) AddOidcPasswordCredAt(v int64) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.AddOidcPasswordCredAt(v)
+	})
+}
+
+// UpdateOidcPasswordCredAt sets the "oidc_password_cred_at" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateOidcPasswordCredAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcPasswordCredAt()
+	})
+}
+
+// ClearOidcPasswordCredAt clears the value of the "oidc_password_cred_at" field.
+func (u *UserUpsertOne) ClearOidcPasswordCredAt() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearOidcPasswordCredAt()
+	})
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (u *UserUpsertOne) SetOidcPasswordDrift(v bool) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcPasswordDrift(v)
+	})
+}
+
+// UpdateOidcPasswordDrift sets the "oidc_password_drift" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateOidcPasswordDrift() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcPasswordDrift()
 	})
 }
 
@@ -2256,6 +2548,20 @@ func (u *UserUpsertBulk) UpdatePasswordHash() *UserUpsertBulk {
 	})
 }
 
+// SetPasswordUserSet sets the "password_user_set" field.
+func (u *UserUpsertBulk) SetPasswordUserSet(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetPasswordUserSet(v)
+	})
+}
+
+// UpdatePasswordUserSet sets the "password_user_set" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdatePasswordUserSet() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdatePasswordUserSet()
+	})
+}
+
 // SetRole sets the "role" field.
 func (u *UserUpsertBulk) SetRole(v string) *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
@@ -2442,6 +2748,69 @@ func (u *UserUpsertBulk) SetSignupSource(v string) *UserUpsertBulk {
 func (u *UserUpsertBulk) UpdateSignupSource() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.UpdateSignupSource()
+	})
+}
+
+// SetOidcSyncedAt sets the "oidc_synced_at" field.
+func (u *UserUpsertBulk) SetOidcSyncedAt(v time.Time) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcSyncedAt(v)
+	})
+}
+
+// UpdateOidcSyncedAt sets the "oidc_synced_at" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateOidcSyncedAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcSyncedAt()
+	})
+}
+
+// ClearOidcSyncedAt clears the value of the "oidc_synced_at" field.
+func (u *UserUpsertBulk) ClearOidcSyncedAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearOidcSyncedAt()
+	})
+}
+
+// SetOidcPasswordCredAt sets the "oidc_password_cred_at" field.
+func (u *UserUpsertBulk) SetOidcPasswordCredAt(v int64) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcPasswordCredAt(v)
+	})
+}
+
+// AddOidcPasswordCredAt adds v to the "oidc_password_cred_at" field.
+func (u *UserUpsertBulk) AddOidcPasswordCredAt(v int64) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.AddOidcPasswordCredAt(v)
+	})
+}
+
+// UpdateOidcPasswordCredAt sets the "oidc_password_cred_at" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateOidcPasswordCredAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcPasswordCredAt()
+	})
+}
+
+// ClearOidcPasswordCredAt clears the value of the "oidc_password_cred_at" field.
+func (u *UserUpsertBulk) ClearOidcPasswordCredAt() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearOidcPasswordCredAt()
+	})
+}
+
+// SetOidcPasswordDrift sets the "oidc_password_drift" field.
+func (u *UserUpsertBulk) SetOidcPasswordDrift(v bool) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetOidcPasswordDrift(v)
+	})
+}
+
+// UpdateOidcPasswordDrift sets the "oidc_password_drift" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateOidcPasswordDrift() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateOidcPasswordDrift()
 	})
 }
 

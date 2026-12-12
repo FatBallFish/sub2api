@@ -24,16 +24,27 @@ const (
 
 // Affiliate rebate settings
 const (
-	AffiliateRebateRateDefault          = 20.0
-	AffiliateRebateRateMin              = 0.0
-	AffiliateRebateRateMax              = 100.0
-	AffiliateEnabledDefault             = false // 邀请返利总开关默认关闭
-	AffiliateRebateFreezeHoursDefault   = 0     // 0 = 不冻结（向后兼容）
-	AffiliateRebateFreezeHoursMax       = 720   // 最大 30 天
-	AffiliateRebateDurationDaysDefault  = 0     // 0 = 永久有效
-	AffiliateRebateDurationDaysMax      = 3650  // ~10 年
-	AffiliateRebatePerInviteeCapDefault = 0.0   // 0 = 无上限
-	AdminRechargeRebateEnabledDefault   = false // 管理员充值默认不产生返利
+	AffiliateRebateRateDefault             = 20.0
+	AffiliateRebateRateMin                 = 0.0
+	AffiliateRebateRateMax                 = 100.0
+	AffiliateEnabledDefault                = false // 邀请返利总开关默认关闭
+	AffiliateRebateFreezeHoursDefault      = 0     // 0 = 不冻结（向后兼容）
+	AffiliateRebateFreezeHoursMax          = 720   // 最大 30 天
+	AffiliateRebateDurationDaysDefault     = 0     // 0 = 永久有效
+	AffiliateRebateDurationDaysMax         = 3650  // ~10 年
+	AffiliateRebatePerInviteeCapDefault    = 0.0   // 0 = 无上限
+	AdminRechargeRebateEnabledDefault      = false // 管理员充值默认不产生返利
+	AffiliateInviterSignupRewardDefault    = 0.0   // 邀请人成功邀请注册奖励
+	AffiliateInviterSignupRewardCapDefault = 0.0   // 0 = 无上限
+	AffiliateInviteeSignupRewardDefault    = 0.0   // 被邀请人成功注册奖励
+)
+
+const (
+	RegionBlockEnabledDefault         = false
+	RegionBlockFrontendEnabledDefault = false
+	RegionBlockAPIEnabledDefault      = false
+	RegionBlockCodesDefault           = ""
+	RegionBlockHeadersDefault         = "CF-IPCountry,X-Country-Code,X-Geo-Country"
 )
 
 // Platform constants
@@ -185,11 +196,13 @@ const (
 
 // Redeem type constants
 const (
-	RedeemTypeBalance          = domain.RedeemTypeBalance
-	RedeemTypeConcurrency      = domain.RedeemTypeConcurrency
-	RedeemTypeSubscription     = domain.RedeemTypeSubscription
-	RedeemTypeInvitation       = domain.RedeemTypeInvitation
-	RedeemTypeAffiliateBalance = "affiliate_balance"
+	RedeemTypeBalance                      = domain.RedeemTypeBalance
+	RedeemTypeConcurrency                  = domain.RedeemTypeConcurrency
+	RedeemTypeSubscription                 = domain.RedeemTypeSubscription
+	RedeemTypeInvitation                   = domain.RedeemTypeInvitation
+	RedeemTypeAffiliateBalance             = "affiliate_balance"
+	RedeemTypeAffiliateInviterSignupReward = "aff_inviter_signup"
+	RedeemTypeAffiliateInviteeSignupReward = "aff_invitee_signup"
 )
 
 // PromoCode status constants
@@ -234,32 +247,52 @@ const DingTalkConnectSyntheticEmailDomain = "@dingtalk-connect.invalid"
 // Setting keys
 const (
 	// 注册设置
-	SettingKeyRegistrationEnabled              = "registration_enabled"                // 是否开放注册
+	SettingKeyRegistrationEnabled           = "registration_enabled"             // 是否开放注册
+	SettingKeyOAuthSignupBypassRegistration = "oauth_signup_bypass_registration" // 关闭开放注册时仍允许第三方授权登录创建账号
+
+	// OIDC 账号同步（登录/改密时自动同步到 Keycloak）
+	SettingKeyOIDCUserSyncEnabled          = "oidc_user_sync_enabled"          // 同步总开关
+	SettingKeyOIDCUserSyncAdminURL         = "oidc_user_sync_admin_url"        // 如 https://oauth.mikiko.ai
+	SettingKeyOIDCUserSyncRealm            = "oidc_user_sync_realm"            // 如 mikiko
+	SettingKeyOIDCUserSyncClientID         = "oidc_user_sync_client_id"        // service account client
+	SettingKeyOIDCUserSyncClientSecret     = "oidc_user_sync_client_secret"    // client secret
+	SettingKeyOIDCDriftInvalidationEnabled = "oidc_drift_invalidation_enabled" // OIDC 侧改密后自动作废本地旧密码
+
+	// 关闭本站账密登录（admin 豁免；OAuth 登录不受影响）
+	SettingKeyPasswordLoginDisabled            = "password_login_disabled"
 	SettingKeyEmailVerifyEnabled               = "email_verify_enabled"                // 是否开启邮件验证
 	SettingKeyRegistrationEmailSuffixWhitelist = "registration_email_suffix_whitelist" // 注册邮箱后缀白名单（JSON 数组）
 	// 白名单非空时，是否放行非白名单域名按主域名限量注册（每域名 1 个账户）。
 	// 默认 false：非白名单域名直接拒绝（白名单严格模式）。
 	SettingKeyRegistrationEmailDomainQuotaEnabled = "registration_email_domain_quota_enabled"
-	SettingKeyRegistrationEmailBlacklist          = "registration_email_blacklist"     // 注册邮箱精确黑名单（JSON 数组，按收件箱身份匹配；不进 SystemSettings，由专用接口读写）
-	SettingKeyPromoCodeEnabled                    = "promo_code_enabled"               // 是否启用优惠码功能
-	SettingKeyPasswordResetEnabled                = "password_reset_enabled"           // 是否启用忘记密码功能（需要先开启邮件验证）
-	SettingKeyFrontendURL                         = "frontend_url"                     // 前端基础URL，用于生成邮件中的重置密码链接
-	SettingKeyInvitationCodeEnabled               = "invitation_code_enabled"          // 是否启用邀请码注册
-	SettingKeyAffiliateEnabled                    = "affiliate_enabled"                // 邀请返利功能总开关
-	SettingKeyAffiliateRebateRate                 = "affiliate_rebate_rate"            // 邀请返利比例（百分比，0-100）
-	SettingKeyAffiliateRebateFreezeHours          = "affiliate_rebate_freeze_hours"    // 返利冻结期（小时，0=不冻结）
-	SettingKeyAffiliateRebateDurationDays         = "affiliate_rebate_duration_days"   // 返利有效期（天，0=永久）
-	SettingKeyAffiliateRebatePerInviteeCap        = "affiliate_rebate_per_invitee_cap" // 单人返利上限（0=无上限）
-	SettingKeyAffiliateAdminRechargeEnabled       = "affiliate_admin_recharge_enabled" // 管理员充值是否产生返利
-	SettingKeyRiskControlEnabled                  = "risk_control_enabled"             // 是否启用风控中心入口与审计链路
-	SettingKeyContentModerationConfig             = "content_moderation_config"        // 内容审计配置（JSON）
-	SettingKeyCyberSessionBlockEnabled            = "cyber_session_block_enabled"      // cyber 命中后会话级自动屏蔽总开关(默认关)
-	SettingKeyCyberPolicyUserAllowlist            = "cyber_policy_user_allowlist"      // Platform user IDs with log-only cyber handling
-	SettingKeyCyberSessionBlockTTLSeconds         = "cyber_session_block_ttl_seconds"  // 会话屏蔽 TTL 秒数(默认 3600)
-	SettingKeyLoginAgreementEnabled               = "login_agreement_enabled"          // 登录前是否要求同意条款
-	SettingKeyLoginAgreementMode                  = "login_agreement_mode"             // 条款确认展示模式：modal / checkbox
-	SettingKeyLoginAgreementUpdatedAt             = "login_agreement_updated_at"       // 条款更新日期（展示用）
-	SettingKeyLoginAgreementDocuments             = "login_agreement_documents"        // 条款文档列表（JSON，Markdown 内容）
+	SettingKeyRegistrationEmailBlacklist          = "registration_email_blacklist"        // 注册邮箱精确黑名单（JSON 数组，按收件箱身份匹配；不进 SystemSettings，由专用接口读写）
+	SettingKeyPromoCodeEnabled                    = "promo_code_enabled"                  // 是否启用优惠码功能
+	SettingKeyPasswordResetEnabled                = "password_reset_enabled"              // 是否启用忘记密码功能（需要先开启邮件验证）
+	SettingKeyFrontendURL                         = "frontend_url"                        // 前端基础URL，用于生成邮件中的重置密码链接
+	SettingKeyInvitationCodeEnabled               = "invitation_code_enabled"             // 是否启用邀请码注册
+	SettingKeyAffiliateEnabled                    = "affiliate_enabled"                   // 邀请返利功能总开关
+	SettingKeyAffiliateRebateRate                 = "affiliate_rebate_rate"               // 邀请返利比例（百分比，0-100）
+	SettingKeyAffiliateRebateFreezeHours          = "affiliate_rebate_freeze_hours"       // 返利冻结期（小时，0=不冻结）
+	SettingKeyAffiliateRebateDurationDays         = "affiliate_rebate_duration_days"      // 返利有效期（天，0=永久）
+	SettingKeyAffiliateRebatePerInviteeCap        = "affiliate_rebate_per_invitee_cap"    // 单人返利上限（0=无上限）
+	SettingKeyAffiliateAdminRechargeEnabled       = "affiliate_admin_recharge_enabled"    // 管理员充值是否产生返利
+	SettingKeyAffiliateInviterSignupReward        = "affiliate_inviter_signup_reward"     // 邀请人成功邀请注册奖励额度
+	SettingKeyAffiliateInviterSignupRewardCap     = "affiliate_inviter_signup_reward_cap" // 邀请人成功邀请注册奖励上限（0=无上限）
+	SettingKeyAffiliateInviteeSignupReward        = "affiliate_invitee_signup_reward"     // 被邀请人成功注册奖励额度
+	SettingKeyRegionBlockEnabled                  = "region_block_enabled"                // 是否启用区域 Header 封锁
+	SettingKeyRegionBlockFrontendEnabled          = "region_block_frontend_enabled"       // 是否封锁前端页面访问
+	SettingKeyRegionBlockAPIEnabled               = "region_block_api_enabled"            // 是否封锁后端接口访问
+	SettingKeyRegionBlockCodes                    = "region_block_codes"                  // 禁止访问的国家/地区码，逗号分隔
+	SettingKeyRegionBlockHeaders                  = "region_block_headers"                // 用于识别国家/地区码的请求 Header，逗号分隔
+	SettingKeyRiskControlEnabled                  = "risk_control_enabled"                // 是否启用风控中心入口与审计链路
+	SettingKeyContentModerationConfig             = "content_moderation_config"           // 内容审计配置（JSON）
+	SettingKeyCyberSessionBlockEnabled            = "cyber_session_block_enabled"         // cyber 命中后会话级自动屏蔽总开关(默认关)
+	SettingKeyCyberPolicyUserAllowlist            = "cyber_policy_user_allowlist"         // Platform user IDs with log-only cyber handling
+	SettingKeyCyberSessionBlockTTLSeconds         = "cyber_session_block_ttl_seconds"     // 会话屏蔽 TTL 秒数(默认 3600)
+	SettingKeyLoginAgreementEnabled               = "login_agreement_enabled"             // 登录前是否要求同意条款
+	SettingKeyLoginAgreementMode                  = "login_agreement_mode"                // 条款确认展示模式：modal / checkbox
+	SettingKeyLoginAgreementUpdatedAt             = "login_agreement_updated_at"          // 条款更新日期（展示用）
+	SettingKeyLoginAgreementDocuments             = "login_agreement_documents"           // 条款文档列表（JSON，Markdown 内容）
 
 	// 邮件服务设置
 	SettingKeySMTPHost     = "smtp_host"      // SMTP服务器地址
@@ -374,9 +407,21 @@ const (
 	SettingKeyOIDCConnectAllowedSigningAlgs   = "oidc_connect_allowed_signing_algs"
 	SettingKeyOIDCConnectClockSkewSeconds     = "oidc_connect_clock_skew_seconds"
 	SettingKeyOIDCConnectRequireEmailVerified = "oidc_connect_require_email_verified"
-	SettingKeyOIDCConnectUserInfoEmailPath    = "oidc_connect_userinfo_email_path"
-	SettingKeyOIDCConnectUserInfoIDPath       = "oidc_connect_userinfo_id_path"
-	SettingKeyOIDCConnectUserInfoUsernamePath = "oidc_connect_userinfo_username_path"
+	// 允许调用 OIDCTokenExchange 的额外 client_id（逗号分隔），供原生客户端
+	// 同 realm 独立 Client 接入；为空表示仅接受主 ClientID。
+	SettingKeyOIDCConnectTokenExchangeAllowedClients = "oidc_connect_token_exchange_allowed_clients"
+	SettingKeyOIDCConnectUserInfoEmailPath           = "oidc_connect_userinfo_email_path"
+	SettingKeyOIDCConnectUserInfoIDPath              = "oidc_connect_userinfo_id_path"
+	SettingKeyOIDCConnectUserInfoUsernamePath        = "oidc_connect_userinfo_username_path"
+
+	// 新前端（console）独立 OIDC 登录配置：issuer/scopes 等协议参数继承主配置，
+	// 这里只覆盖入口展示与回调相关字段，实现新老前端各自域名下的独立登录。
+	SettingKeyOIDCConnectConsoleEnabled             = "oidc_connect_console_enabled"
+	SettingKeyOIDCConnectConsoleProviderName        = "oidc_connect_console_provider_name"
+	SettingKeyOIDCConnectConsoleClientID            = "oidc_connect_console_client_id"
+	SettingKeyOIDCConnectConsoleClientSecret        = "oidc_connect_console_client_secret"
+	SettingKeyOIDCConnectConsoleRedirectURL         = "oidc_connect_console_redirect_url"
+	SettingKeyOIDCConnectConsoleFrontendRedirectURL = "oidc_connect_console_frontend_redirect_url"
 
 	// GitHub / Google 邮箱快捷登录设置
 	SettingKeyGitHubOAuthEnabled             = "github_oauth_enabled"

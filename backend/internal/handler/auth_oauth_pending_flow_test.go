@@ -2637,7 +2637,7 @@ CREATE TABLE IF NOT EXISTS user_affiliates (
 		affiliateService,
 		nil,
 	)
-	userSvc := service.NewUserService(userRepo, nil, nil, nil)
+	userSvc := service.NewUserService(userRepo, nil, nil, nil, nil)
 	var totpSvc *service.TotpService
 	if options.totpCache != nil || options.totpEncryptor != nil {
 		totpCache := options.totpCache
@@ -2796,6 +2796,18 @@ func (s *oauthPendingFlowSettingRepoStub) Delete(context.Context, string) error 
 }
 
 type oauthPendingFlowRefreshTokenCacheStub struct{}
+
+func (*oauthPendingFlowRefreshTokenCacheStub) DeleteAllUserRefreshTokens(ctx context.Context) (int64, error) {
+	return 0, nil
+}
+
+func (*oauthPendingFlowRefreshTokenCacheStub) SetGlobalSessionInvalidationAt(ctx context.Context, at int64) error {
+	return nil
+}
+
+func (*oauthPendingFlowRefreshTokenCacheStub) GetGlobalSessionInvalidationAt(ctx context.Context) (int64, error) {
+	return 0, nil
+}
 
 type oauthPendingFlowEmailCacheStub struct {
 	verificationCodes map[string]*service.VerificationCodeData
@@ -3020,6 +3032,10 @@ func (r *oauthPendingFlowRedeemCodeRepo) ListByUserPaginated(context.Context, in
 
 func (r *oauthPendingFlowRedeemCodeRepo) SumPositiveBalanceByUser(context.Context, int64) (float64, error) {
 	panic("unexpected SumPositiveBalanceByUser call")
+}
+
+func (r *oauthPendingFlowRedeemCodeRepo) SumByUserAndType(context.Context, int64, string) (float64, error) {
+	panic("unexpected SumByUserAndType call")
 }
 
 func decodeJSONResponseData(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
@@ -3373,6 +3389,10 @@ func (r *oauthPendingFlowUserRepo) BatchAddConcurrency(context.Context, []int64,
 }
 func (r *oauthPendingFlowUserRepo) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
 	panic("unexpected BatchUpdateLimits call")
+}
+
+func (r *oauthPendingFlowUserRepo) BatchUpdateStatus(context.Context, []int64, string) (int, error) {
+	return 0, nil
 }
 
 func (r *oauthPendingFlowUserRepo) GetLatestUsedAtByUserIDs(context.Context, []int64) (map[int64]*time.Time, error) {

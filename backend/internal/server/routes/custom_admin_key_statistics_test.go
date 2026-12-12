@@ -138,7 +138,7 @@ func TestScopedAdminRegisteredStatisticsAndOpenAIRoutes(t *testing.T) {
 				settings.SetScopedAdminKeyRepository(&scopedRouteKeys{})
 				key, _, err := settings.CreateScopedAdminKey(context.Background(), service.ScopedAdminKeyInput{Name: "统计路由", Enabled: true, Policy: policy}, 9)
 				require.NoError(t, err)
-				users := service.NewUserService(&scopedRouteUsers{}, nil, nil, nil)
+				users := service.NewUserService(&scopedRouteUsers{}, nil, nil, nil, nil)
 				auth := middleware.NewAdminAuthMiddleware(nil, users, settings, nil)
 				admin := &scopedRouteStatisticsAccounts{scopedRouteAccounts: scopedRouteAccounts{t: t}}
 				repo := &scopedRouteStatisticsRepo{admin: admin}

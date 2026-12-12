@@ -26,6 +26,51 @@ func (s *SettingService) IsRegistrationEnabled(ctx context.Context) bool {
 	return value == "true"
 }
 
+// IsOAuthSignupBypassRegistrationEnabled 检查是否在关闭开放注册时仍允许
+// 第三方授权登录创建账号（登录页不展示注册入口，但 OAuth 建号链路放行）。
+func (s *SettingService) IsOAuthSignupBypassRegistrationEnabled(ctx context.Context) bool {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyOAuthSignupBypassRegistration)
+	if err != nil {
+		return false
+	}
+	return value == "true"
+}
+
+// IsOIDCUserSyncEnabled 检查「登录/改密时自动同步到 OIDC」总开关。
+// 所有触发式同步（登录补缺、改密双写、drift 检测）仅在该开关开启时运行。
+func (s *SettingService) IsOIDCUserSyncEnabled(ctx context.Context) bool {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyOIDCUserSyncEnabled)
+	if err != nil {
+		return false
+	}
+	return value == "true"
+}
+
+// IsOIDCDriftInvalidationEnabled 检查是否在检测到 OIDC 侧改密（drift）后自动作废本地旧密码。
+// 未配置时默认开启（与引入该行为时的语义一致）。
+func (s *SettingService) IsOIDCDriftInvalidationEnabled(ctx context.Context) bool {
+	if s == nil || s.settingRepo == nil {
+		return true
+	}
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyOIDCDriftInvalidationEnabled)
+	if err != nil {
+		return true
+	}
+	if strings.TrimSpace(value) == "" {
+		return true
+	}
+	return value == "true"
+}
+
+// IsPasswordLoginDisabled 检查是否关闭本站账密登录（admin 豁免在登录处理层实现）。
+func (s *SettingService) IsPasswordLoginDisabled(ctx context.Context) bool {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyPasswordLoginDisabled)
+	if err != nil {
+		return false
+	}
+	return value == "true"
+}
+
 // IsEmailVerifyEnabled 检查是否开启邮件验证
 func (s *SettingService) IsEmailVerifyEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyEmailVerifyEnabled)

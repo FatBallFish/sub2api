@@ -27,6 +27,8 @@ type User struct {
 	Email string `json:"email,omitempty"`
 	// PasswordHash holds the value of the "password_hash" field.
 	PasswordHash string `json:"password_hash,omitempty"`
+	// PasswordUserSet holds the value of the "password_user_set" field.
+	PasswordUserSet bool `json:"password_user_set,omitempty"`
 	// Role holds the value of the "role" field.
 	Role string `json:"role,omitempty"`
 	// Balance holds the value of the "balance" field.
@@ -49,6 +51,12 @@ type User struct {
 	TotpEnabledAt *time.Time `json:"totp_enabled_at,omitempty"`
 	// SignupSource holds the value of the "signup_source" field.
 	SignupSource string `json:"signup_source,omitempty"`
+	// OidcSyncedAt holds the value of the "oidc_synced_at" field.
+	OidcSyncedAt *time.Time `json:"oidc_synced_at,omitempty"`
+	// OidcPasswordCredAt holds the value of the "oidc_password_cred_at" field.
+	OidcPasswordCredAt *int64 `json:"oidc_password_cred_at,omitempty"`
+	// OidcPasswordDrift holds the value of the "oidc_password_drift" field.
+	OidcPasswordDrift bool `json:"oidc_password_drift,omitempty"`
 	// LastLoginAt holds the value of the "last_login_at" field.
 	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 	// LastActiveAt holds the value of the "last_active_at" field.
@@ -95,6 +103,10 @@ type UserEdges struct {
 	PromoCodeUsages []*PromoCodeUsage `json:"promo_code_usages,omitempty"`
 	// PaymentOrders holds the value of the payment_orders edge.
 	PaymentOrders []*PaymentOrder `json:"payment_orders,omitempty"`
+	// GlobalPlanSubscriptions holds the value of the global_plan_subscriptions edge.
+	GlobalPlanSubscriptions []*UserGlobalPlanSubscription `json:"global_plan_subscriptions,omitempty"`
+	// AssignedGlobalPlanSubscriptions holds the value of the assigned_global_plan_subscriptions edge.
+	AssignedGlobalPlanSubscriptions []*UserGlobalPlanSubscription `json:"assigned_global_plan_subscriptions,omitempty"`
 	// AuthIdentities holds the value of the auth_identities edge.
 	AuthIdentities []*AuthIdentity `json:"auth_identities,omitempty"`
 	// PendingAuthSessions holds the value of the pending_auth_sessions edge.
@@ -105,7 +117,7 @@ type UserEdges struct {
 	UserAllowedGroups []*UserAllowedGroup `json:"user_allowed_groups,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [14]bool
+	loadedTypes [16]bool
 }
 
 // APIKeysOrErr returns the APIKeys value or an error if the edge
@@ -198,10 +210,28 @@ func (e UserEdges) PaymentOrdersOrErr() ([]*PaymentOrder, error) {
 	return nil, &NotLoadedError{edge: "payment_orders"}
 }
 
+// GlobalPlanSubscriptionsOrErr returns the GlobalPlanSubscriptions value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) GlobalPlanSubscriptionsOrErr() ([]*UserGlobalPlanSubscription, error) {
+	if e.loadedTypes[10] {
+		return e.GlobalPlanSubscriptions, nil
+	}
+	return nil, &NotLoadedError{edge: "global_plan_subscriptions"}
+}
+
+// AssignedGlobalPlanSubscriptionsOrErr returns the AssignedGlobalPlanSubscriptions value or an error if the edge
+// was not loaded in eager-loading.
+func (e UserEdges) AssignedGlobalPlanSubscriptionsOrErr() ([]*UserGlobalPlanSubscription, error) {
+	if e.loadedTypes[11] {
+		return e.AssignedGlobalPlanSubscriptions, nil
+	}
+	return nil, &NotLoadedError{edge: "assigned_global_plan_subscriptions"}
+}
+
 // AuthIdentitiesOrErr returns the AuthIdentities value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) AuthIdentitiesOrErr() ([]*AuthIdentity, error) {
-	if e.loadedTypes[10] {
+	if e.loadedTypes[12] {
 		return e.AuthIdentities, nil
 	}
 	return nil, &NotLoadedError{edge: "auth_identities"}
@@ -210,7 +240,7 @@ func (e UserEdges) AuthIdentitiesOrErr() ([]*AuthIdentity, error) {
 // PendingAuthSessionsOrErr returns the PendingAuthSessions value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) PendingAuthSessionsOrErr() ([]*PendingAuthSession, error) {
-	if e.loadedTypes[11] {
+	if e.loadedTypes[13] {
 		return e.PendingAuthSessions, nil
 	}
 	return nil, &NotLoadedError{edge: "pending_auth_sessions"}
@@ -219,7 +249,7 @@ func (e UserEdges) PendingAuthSessionsOrErr() ([]*PendingAuthSession, error) {
 // PlatformQuotasOrErr returns the PlatformQuotas value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) PlatformQuotasOrErr() ([]*UserPlatformQuota, error) {
-	if e.loadedTypes[12] {
+	if e.loadedTypes[14] {
 		return e.PlatformQuotas, nil
 	}
 	return nil, &NotLoadedError{edge: "platform_quotas"}
@@ -228,7 +258,7 @@ func (e UserEdges) PlatformQuotasOrErr() ([]*UserPlatformQuota, error) {
 // UserAllowedGroupsOrErr returns the UserAllowedGroups value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) UserAllowedGroupsOrErr() ([]*UserAllowedGroup, error) {
-	if e.loadedTypes[13] {
+	if e.loadedTypes[15] {
 		return e.UserAllowedGroups, nil
 	}
 	return nil, &NotLoadedError{edge: "user_allowed_groups"}
@@ -239,15 +269,15 @@ func (*User) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case user.FieldTotpEnabled, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled:
+		case user.FieldPasswordUserSet, user.FieldTotpEnabled, user.FieldOidcPasswordDrift, user.FieldRestrictPublicGroups, user.FieldBalanceNotifyEnabled:
 			values[i] = new(sql.NullBool)
 		case user.FieldBalance, user.FieldFrozenBalance, user.FieldBalanceNotifyThreshold, user.FieldTotalRecharged:
 			values[i] = new(sql.NullFloat64)
-		case user.FieldID, user.FieldConcurrency, user.FieldRpmLimit:
+		case user.FieldID, user.FieldConcurrency, user.FieldOidcPasswordCredAt, user.FieldRpmLimit:
 			values[i] = new(sql.NullInt64)
 		case user.FieldEmail, user.FieldPasswordHash, user.FieldRole, user.FieldStatus, user.FieldUsername, user.FieldNotes, user.FieldTotpSecretEncrypted, user.FieldSignupSource, user.FieldBalanceNotifyThresholdType, user.FieldBalanceNotifyExtraEmails:
 			values[i] = new(sql.NullString)
-		case user.FieldCreatedAt, user.FieldUpdatedAt, user.FieldDeletedAt, user.FieldTotpEnabledAt, user.FieldLastLoginAt, user.FieldLastActiveAt:
+		case user.FieldCreatedAt, user.FieldUpdatedAt, user.FieldDeletedAt, user.FieldTotpEnabledAt, user.FieldOidcSyncedAt, user.FieldLastLoginAt, user.FieldLastActiveAt:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -300,6 +330,12 @@ func (_m *User) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field password_hash", values[i])
 			} else if value.Valid {
 				_m.PasswordHash = value.String
+			}
+		case user.FieldPasswordUserSet:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field password_user_set", values[i])
+			} else if value.Valid {
+				_m.PasswordUserSet = value.Bool
 			}
 		case user.FieldRole:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -368,6 +404,26 @@ func (_m *User) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field signup_source", values[i])
 			} else if value.Valid {
 				_m.SignupSource = value.String
+			}
+		case user.FieldOidcSyncedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field oidc_synced_at", values[i])
+			} else if value.Valid {
+				_m.OidcSyncedAt = new(time.Time)
+				*_m.OidcSyncedAt = value.Time
+			}
+		case user.FieldOidcPasswordCredAt:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field oidc_password_cred_at", values[i])
+			} else if value.Valid {
+				_m.OidcPasswordCredAt = new(int64)
+				*_m.OidcPasswordCredAt = value.Int64
+			}
+		case user.FieldOidcPasswordDrift:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field oidc_password_drift", values[i])
+			} else if value.Valid {
+				_m.OidcPasswordDrift = value.Bool
 			}
 		case user.FieldLastLoginAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -489,6 +545,16 @@ func (_m *User) QueryPaymentOrders() *PaymentOrderQuery {
 	return NewUserClient(_m.config).QueryPaymentOrders(_m)
 }
 
+// QueryGlobalPlanSubscriptions queries the "global_plan_subscriptions" edge of the User entity.
+func (_m *User) QueryGlobalPlanSubscriptions() *UserGlobalPlanSubscriptionQuery {
+	return NewUserClient(_m.config).QueryGlobalPlanSubscriptions(_m)
+}
+
+// QueryAssignedGlobalPlanSubscriptions queries the "assigned_global_plan_subscriptions" edge of the User entity.
+func (_m *User) QueryAssignedGlobalPlanSubscriptions() *UserGlobalPlanSubscriptionQuery {
+	return NewUserClient(_m.config).QueryAssignedGlobalPlanSubscriptions(_m)
+}
+
 // QueryAuthIdentities queries the "auth_identities" edge of the User entity.
 func (_m *User) QueryAuthIdentities() *AuthIdentityQuery {
 	return NewUserClient(_m.config).QueryAuthIdentities(_m)
@@ -549,6 +615,9 @@ func (_m *User) String() string {
 	builder.WriteString("password_hash=")
 	builder.WriteString(_m.PasswordHash)
 	builder.WriteString(", ")
+	builder.WriteString("password_user_set=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PasswordUserSet))
+	builder.WriteString(", ")
 	builder.WriteString("role=")
 	builder.WriteString(_m.Role)
 	builder.WriteString(", ")
@@ -585,6 +654,19 @@ func (_m *User) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("signup_source=")
 	builder.WriteString(_m.SignupSource)
+	builder.WriteString(", ")
+	if v := _m.OidcSyncedAt; v != nil {
+		builder.WriteString("oidc_synced_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	if v := _m.OidcPasswordCredAt; v != nil {
+		builder.WriteString("oidc_password_cred_at=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("oidc_password_drift=")
+	builder.WriteString(fmt.Sprintf("%v", _m.OidcPasswordDrift))
 	builder.WriteString(", ")
 	if v := _m.LastLoginAt; v != nil {
 		builder.WriteString("last_login_at=")

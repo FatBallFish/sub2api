@@ -7,22 +7,23 @@ import (
 )
 
 type User struct {
-	ID             int64
-	Email          string
-	Username       string
-	Notes          string
-	AvatarURL      string
-	AvatarSource   string
-	AvatarMIME     string
-	AvatarByteSize int
-	AvatarSHA256   string
-	PasswordHash   string
-	Role           string
-	Balance        float64
-	FrozenBalance  float64
-	Concurrency    int
-	Status         string
-	AllowedGroups  []int64
+	ID              int64
+	Email           string
+	Username        string
+	Notes           string
+	AvatarURL       string
+	AvatarSource    string
+	AvatarMIME      string
+	AvatarByteSize  int
+	AvatarSHA256    string
+	PasswordHash    string
+	PasswordUserSet bool // 密码由用户/管理员主动设置（非建号/drift 作废的随机占位哈希）
+	Role            string
+	Balance         float64
+	FrozenBalance   float64
+	Concurrency     int
+	Status          string
+	AllowedGroups   []int64
 	// RestrictPublicGroups narrows the public groups this user may bind to the
 	// ones listed in AllowedGroups. False keeps the default, where every public
 	// group is bindable.
@@ -32,12 +33,17 @@ type User struct {
 	// value expected in JWT claims and refresh-token state.
 	TokenVersionResolved bool
 	SignupSource         string
-	LastLoginAt          *time.Time
-	LastActiveAt         *time.Time
-	LastUsedAt           *time.Time
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	DeletedAt            *time.Time // 非 nil 表示用户已软删除
+
+	// OIDC 账号同步（Keycloak）状态
+	OidcSyncedAt       *time.Time
+	OidcPasswordCredAt *int64
+	OidcPasswordDrift  bool
+	LastLoginAt        *time.Time
+	LastActiveAt       *time.Time
+	LastUsedAt         *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DeletedAt          *time.Time // 非 nil 表示用户已软删除
 
 	// GroupRates 用户专属分组倍率配置
 	// map[groupID]rateMultiplier

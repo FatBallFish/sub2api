@@ -119,6 +119,14 @@ type UpdateSettingsRequest struct {
 
 	// Generic OIDC OAuth 登录
 	OIDCConnectEnabled              bool   `json:"oidc_connect_enabled"`
+	OAuthSignupBypassRegistration   bool   `json:"oauth_signup_bypass_registration"`
+	PasswordLoginDisabled           bool   `json:"password_login_disabled"`
+	OIDCUserSyncEnabled             bool   `json:"oidc_user_sync_enabled"`
+	OIDCDriftInvalidationEnabled    bool   `json:"oidc_drift_invalidation_enabled"`
+	OIDCUserSyncAdminURL            string `json:"oidc_user_sync_admin_url"`
+	OIDCUserSyncRealm               string `json:"oidc_user_sync_realm"`
+	OIDCUserSyncClientID            string `json:"oidc_user_sync_client_id"`
+	OIDCUserSyncClientSecret        string `json:"oidc_user_sync_client_secret"`
 	OIDCConnectProviderName         string `json:"oidc_connect_provider_name"`
 	OIDCConnectClientID             string `json:"oidc_connect_client_id"`
 	OIDCConnectClientSecret         string `json:"oidc_connect_client_secret"`
@@ -137,9 +145,20 @@ type UpdateSettingsRequest struct {
 	OIDCConnectAllowedSigningAlgs   string `json:"oidc_connect_allowed_signing_algs"`
 	OIDCConnectClockSkewSeconds     int    `json:"oidc_connect_clock_skew_seconds"`
 	OIDCConnectRequireEmailVerified bool   `json:"oidc_connect_require_email_verified"`
-	OIDCConnectUserInfoEmailPath    string `json:"oidc_connect_userinfo_email_path"`
-	OIDCConnectUserInfoIDPath       string `json:"oidc_connect_userinfo_id_path"`
-	OIDCConnectUserInfoUsernamePath string `json:"oidc_connect_userinfo_username_path"`
+	// 逗号分隔的额外允许 client_id：原生客户端同 realm 独立 Client 调用
+	// token-exchange 时放行（audience 校验的 allowlist）。
+	OIDCConnectTokenExchangeAllowedClients string `json:"oidc_connect_token_exchange_allowed_clients"`
+	OIDCConnectUserInfoEmailPath           string `json:"oidc_connect_userinfo_email_path"`
+	OIDCConnectUserInfoIDPath              string `json:"oidc_connect_userinfo_id_path"`
+	OIDCConnectUserInfoUsernamePath        string `json:"oidc_connect_userinfo_username_path"`
+
+	// 新前端（console）独立 OIDC 登录配置（协议参数继承上方主配置）
+	OIDCConnectConsoleEnabled             bool   `json:"oidc_connect_console_enabled"`
+	OIDCConnectConsoleProviderName        string `json:"oidc_connect_console_provider_name"`
+	OIDCConnectConsoleClientID            string `json:"oidc_connect_console_client_id"`
+	OIDCConnectConsoleClientSecret        string `json:"oidc_connect_console_client_secret"`
+	OIDCConnectConsoleRedirectURL         string `json:"oidc_connect_console_redirect_url"`
+	OIDCConnectConsoleFrontendRedirectURL string `json:"oidc_connect_console_frontend_redirect_url"`
 
 	GitHubOAuthEnabled             bool   `json:"github_oauth_enabled"`
 	GitHubOAuthClientID            string `json:"github_oauth_client_id"`
@@ -177,6 +196,14 @@ type UpdateSettingsRequest struct {
 	AffiliateRebateDurationDays               *int                              `json:"affiliate_rebate_duration_days"`
 	AffiliateRebatePerInviteeCap              *float64                          `json:"affiliate_rebate_per_invitee_cap"`
 	AdminRechargeRebateEnabled                *bool                             `json:"affiliate_admin_recharge_enabled"`
+	AffiliateInviterSignupReward              *float64                          `json:"affiliate_inviter_signup_reward"`
+	AffiliateInviterSignupRewardCap           *float64                          `json:"affiliate_inviter_signup_reward_cap"`
+	AffiliateInviteeSignupReward              *float64                          `json:"affiliate_invitee_signup_reward"`
+	RegionBlockEnabled                        *bool                             `json:"region_block_enabled"`
+	RegionBlockFrontendEnabled                *bool                             `json:"region_block_frontend_enabled"`
+	RegionBlockAPIEnabled                     *bool                             `json:"region_block_api_enabled"`
+	RegionBlockCodes                          *string                           `json:"region_block_codes"`
+	RegionBlockHeaders                        *string                           `json:"region_block_headers"`
 	DefaultUserRPMLimit                       int                               `json:"default_user_rpm_limit"`
 	DefaultSubscriptions                      []dto.DefaultSubscriptionSetting  `json:"default_subscriptions"`
 	AuthSourceDefaultEmailBalance             *float64                          `json:"auth_source_default_email_balance"`
@@ -313,14 +340,15 @@ type UpdateSettingsRequest struct {
 	PaymentSubscriptionUSDToCNYRate  *float64 `json:"payment_subscription_usd_to_cny_rate"`
 	PaymentRechargeFeeRate           *float64 `json:"payment_recharge_fee_rate"`
 	// nil 表示不更新；空数组表示清空阶梯
-	PaymentRechargeBonusTiers  *[]dto.RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
-	PaymentRechargeBonusMode   *string                  `json:"payment_recharge_bonus_mode"`
-	PaymentRechargeBonusNotice *string                  `json:"payment_recharge_bonus_notice"`
-	PaymentLoadBalanceStrat    *string                  `json:"payment_load_balance_strategy"`
-	PaymentProductNamePrefix   *string                  `json:"payment_product_name_prefix"`
-	PaymentProductNameSuffix   *string                  `json:"payment_product_name_suffix"`
-	PaymentHelpImageURL        *string                  `json:"payment_help_image_url"`
-	PaymentHelpText            *string                  `json:"payment_help_text"`
+	PaymentRechargeBonusTiers    *[]dto.RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
+	PaymentRechargeBonusMode     *string                  `json:"payment_recharge_bonus_mode"`
+	PaymentRechargeBonusNotice   *string                  `json:"payment_recharge_bonus_notice"`
+	PaymentCurrencyExchangeRates *string                  `json:"payment_currency_exchange_rates"`
+	PaymentLoadBalanceStrat      *string                  `json:"payment_load_balance_strategy"`
+	PaymentProductNamePrefix     *string                  `json:"payment_product_name_prefix"`
+	PaymentProductNameSuffix     *string                  `json:"payment_product_name_suffix"`
+	PaymentHelpImageURL          *string                  `json:"payment_help_image_url"`
+	PaymentHelpText              *string                  `json:"payment_help_text"`
 
 	// Cancel rate limit
 	PaymentCancelRateLimitEnabled *bool   `json:"payment_cancel_rate_limit_enabled"`
@@ -493,12 +521,12 @@ func settingsAuditRequest(req UpdateSettingsRequest) UpdateSettingsRequest {
 func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	var sentFields map[string]json.RawMessage
 	if err := c.ShouldBindBodyWith(&sentFields, binding.JSON); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	var req UpdateSettingsRequest
 	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
+		response.BindError(c, err)
 		return
 	}
 	auditReq := settingsAuditRequest(req)
@@ -609,6 +637,47 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	adminRechargeRebateEnabled := previousSettings.AdminRechargeRebateEnabled
 	if req.AdminRechargeRebateEnabled != nil {
 		adminRechargeRebateEnabled = *req.AdminRechargeRebateEnabled
+	}
+	affiliateInviterSignupReward := previousSettings.AffiliateInviterSignupReward
+	if req.AffiliateInviterSignupReward != nil {
+		affiliateInviterSignupReward = *req.AffiliateInviterSignupReward
+	}
+	if affiliateInviterSignupReward < 0 {
+		affiliateInviterSignupReward = service.AffiliateInviterSignupRewardDefault
+	}
+	affiliateInviterSignupRewardCap := previousSettings.AffiliateInviterSignupRewardCap
+	if req.AffiliateInviterSignupRewardCap != nil {
+		affiliateInviterSignupRewardCap = *req.AffiliateInviterSignupRewardCap
+	}
+	if affiliateInviterSignupRewardCap < 0 {
+		affiliateInviterSignupRewardCap = service.AffiliateInviterSignupRewardCapDefault
+	}
+	affiliateInviteeSignupReward := previousSettings.AffiliateInviteeSignupReward
+	if req.AffiliateInviteeSignupReward != nil {
+		affiliateInviteeSignupReward = *req.AffiliateInviteeSignupReward
+	}
+	if affiliateInviteeSignupReward < 0 {
+		affiliateInviteeSignupReward = service.AffiliateInviteeSignupRewardDefault
+	}
+	regionBlockEnabled := previousSettings.RegionBlockEnabled
+	if req.RegionBlockEnabled != nil {
+		regionBlockEnabled = *req.RegionBlockEnabled
+	}
+	regionBlockFrontendEnabled := previousSettings.RegionBlockFrontendEnabled
+	if req.RegionBlockFrontendEnabled != nil {
+		regionBlockFrontendEnabled = *req.RegionBlockFrontendEnabled
+	}
+	regionBlockAPIEnabled := previousSettings.RegionBlockAPIEnabled
+	if req.RegionBlockAPIEnabled != nil {
+		regionBlockAPIEnabled = *req.RegionBlockAPIEnabled
+	}
+	regionBlockCodes := previousSettings.RegionBlockCodes
+	if req.RegionBlockCodes != nil {
+		regionBlockCodes = *req.RegionBlockCodes
+	}
+	regionBlockHeaders := previousSettings.RegionBlockHeaders
+	if req.RegionBlockHeaders != nil {
+		regionBlockHeaders = *req.RegionBlockHeaders
 	}
 	// 通用表格配置：兼容旧客户端未传字段时保留当前值。
 	if req.TableDefaultPageSize <= 0 {
@@ -1228,6 +1297,56 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
+	// 新前端（console）独立 OIDC 配置验证：仅在启用时要求回调相关字段；
+	// issuer/client 等协议参数继承主配置，client id/secret 为空时回退已存值。
+	req.OIDCConnectConsoleProviderName = strings.TrimSpace(req.OIDCConnectConsoleProviderName)
+	req.OIDCConnectConsoleClientID = strings.TrimSpace(req.OIDCConnectConsoleClientID)
+	req.OIDCConnectConsoleClientSecret = strings.TrimSpace(req.OIDCConnectConsoleClientSecret)
+	req.OIDCConnectConsoleRedirectURL = strings.TrimSpace(req.OIDCConnectConsoleRedirectURL)
+	req.OIDCConnectConsoleFrontendRedirectURL = strings.TrimSpace(req.OIDCConnectConsoleFrontendRedirectURL)
+	if req.OIDCConnectConsoleClientID == "" {
+		req.OIDCConnectConsoleClientID = strings.TrimSpace(previousSettings.OIDCConnectConsoleClientID)
+	}
+	if req.OIDCConnectConsoleClientSecret == "" {
+		req.OIDCConnectConsoleClientSecret = previousSettings.OIDCConnectConsoleClientSecret
+	}
+	if req.OIDCConnectConsoleEnabled {
+		if req.OIDCConnectConsoleProviderName == "" {
+			req.OIDCConnectConsoleProviderName = strings.TrimSpace(firstNonEmpty(previousSettings.OIDCConnectConsoleProviderName, req.OIDCConnectProviderName, previousSettings.OIDCConnectProviderName, "OIDC"))
+		}
+		consoleIssuer := strings.TrimSpace(firstNonEmpty(req.OIDCConnectIssuerURL, previousSettings.OIDCConnectIssuerURL))
+		if consoleIssuer == "" {
+			response.BadRequest(c, "OIDC Issuer URL is required when console OIDC is enabled")
+			return
+		}
+		consoleClientID := strings.TrimSpace(firstNonEmpty(req.OIDCConnectConsoleClientID, req.OIDCConnectClientID, previousSettings.OIDCConnectClientID))
+		if consoleClientID == "" {
+			response.BadRequest(c, "OIDC Client ID is required when console OIDC is enabled")
+			return
+		}
+		if req.OIDCConnectConsoleRedirectURL == "" {
+			req.OIDCConnectConsoleRedirectURL = strings.TrimSpace(previousSettings.OIDCConnectConsoleRedirectURL)
+		}
+		if req.OIDCConnectConsoleRedirectURL == "" {
+			response.BadRequest(c, "Console OIDC Redirect URL is required when enabled")
+			return
+		}
+		if err := config.ValidateAbsoluteHTTPURL(req.OIDCConnectConsoleRedirectURL); err != nil {
+			response.BadRequest(c, "Console OIDC Redirect URL must be an absolute http(s) URL")
+			return
+		}
+		if req.OIDCConnectConsoleFrontendRedirectURL == "" {
+			req.OIDCConnectConsoleFrontendRedirectURL = strings.TrimSpace(previousSettings.OIDCConnectConsoleFrontendRedirectURL)
+		}
+		if req.OIDCConnectConsoleFrontendRedirectURL == "" {
+			req.OIDCConnectConsoleFrontendRedirectURL = "/auth/oauth/callback"
+		}
+		if err := config.ValidateFrontendRedirectURL(req.OIDCConnectConsoleFrontendRedirectURL); err != nil {
+			response.BadRequest(c, "Console OIDC Frontend Redirect URL is invalid")
+			return
+		}
+	}
+
 	// “购买订阅”页面配置验证
 	purchaseEnabled := previousSettings.PurchaseSubscriptionEnabled
 	if req.PurchaseSubscriptionEnabled != nil {
@@ -1609,6 +1728,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		WeChatConnectRedirectURL:               req.WeChatConnectRedirectURL,
 		WeChatConnectFrontendRedirectURL:       req.WeChatConnectFrontendRedirectURL,
 		OIDCConnectEnabled:                     req.OIDCConnectEnabled,
+		OAuthSignupBypassRegistration:          req.OAuthSignupBypassRegistration,
+		PasswordLoginDisabled:                  req.PasswordLoginDisabled,
+		OIDCUserSyncEnabled:                    req.OIDCUserSyncEnabled,
+		OIDCDriftInvalidationEnabled:           req.OIDCDriftInvalidationEnabled,
+		OIDCUserSyncAdminURL:                   strings.TrimSpace(req.OIDCUserSyncAdminURL),
+		OIDCUserSyncRealm:                      strings.TrimSpace(req.OIDCUserSyncRealm),
+		OIDCUserSyncClientID:                   strings.TrimSpace(req.OIDCUserSyncClientID),
+		OIDCUserSyncClientSecret:               req.OIDCUserSyncClientSecret,
 		OIDCConnectProviderName:                req.OIDCConnectProviderName,
 		OIDCConnectClientID:                    req.OIDCConnectClientID,
 		OIDCConnectClientSecret:                req.OIDCConnectClientSecret,
@@ -1627,9 +1754,16 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OIDCConnectAllowedSigningAlgs:          req.OIDCConnectAllowedSigningAlgs,
 		OIDCConnectClockSkewSeconds:            req.OIDCConnectClockSkewSeconds,
 		OIDCConnectRequireEmailVerified:        req.OIDCConnectRequireEmailVerified,
+		OIDCConnectTokenExchangeClients:        req.OIDCConnectTokenExchangeAllowedClients,
 		OIDCConnectUserInfoEmailPath:           req.OIDCConnectUserInfoEmailPath,
 		OIDCConnectUserInfoIDPath:              req.OIDCConnectUserInfoIDPath,
 		OIDCConnectUserInfoUsernamePath:        req.OIDCConnectUserInfoUsernamePath,
+		OIDCConnectConsoleEnabled:              req.OIDCConnectConsoleEnabled,
+		OIDCConnectConsoleProviderName:         req.OIDCConnectConsoleProviderName,
+		OIDCConnectConsoleClientID:             req.OIDCConnectConsoleClientID,
+		OIDCConnectConsoleClientSecret:         req.OIDCConnectConsoleClientSecret,
+		OIDCConnectConsoleRedirectURL:          req.OIDCConnectConsoleRedirectURL,
+		OIDCConnectConsoleFrontendRedirectURL:  req.OIDCConnectConsoleFrontendRedirectURL,
 		GitHubOAuthEnabled:                     req.GitHubOAuthEnabled,
 		GitHubOAuthClientID:                    req.GitHubOAuthClientID,
 		GitHubOAuthClientSecret:                req.GitHubOAuthClientSecret,
@@ -1662,6 +1796,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		AffiliateRebateDurationDays:            affiliateRebateDurationDays,
 		AffiliateRebatePerInviteeCap:           affiliateRebatePerInviteeCap,
 		AdminRechargeRebateEnabled:             adminRechargeRebateEnabled,
+		AffiliateInviterSignupReward:           affiliateInviterSignupReward,
+		AffiliateInviterSignupRewardCap:        affiliateInviterSignupRewardCap,
+		AffiliateInviteeSignupReward:           affiliateInviteeSignupReward,
+		RegionBlockEnabled:                     regionBlockEnabled,
+		RegionBlockFrontendEnabled:             regionBlockFrontendEnabled,
+		RegionBlockAPIEnabled:                  regionBlockAPIEnabled,
+		RegionBlockCodes:                       regionBlockCodes,
+		RegionBlockHeaders:                     regionBlockHeaders,
 		DefaultUserRPMLimit:                    req.DefaultUserRPMLimit,
 		DefaultSubscriptions:                   defaultSubscriptions,
 		EnableModelFallback:                    req.EnableModelFallback,
@@ -2135,6 +2277,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			RechargeBonusTiers:            rechargeBonusTiersFromDTO(req.PaymentRechargeBonusTiers),
 			RechargeBonusMode:             req.PaymentRechargeBonusMode,
 			RechargeBonusNotice:           req.PaymentRechargeBonusNotice,
+			CurrencyExchangeRates:         req.PaymentCurrencyExchangeRates,
 			LoadBalanceStrategy:           req.PaymentLoadBalanceStrat,
 			ProductNamePrefix:             req.PaymentProductNamePrefix,
 			ProductNameSuffix:             req.PaymentProductNameSuffix,
@@ -2273,6 +2416,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		WeChatConnectRedirectURL:                               updatedSettings.WeChatConnectRedirectURL,
 		WeChatConnectFrontendRedirectURL:                       updatedSettings.WeChatConnectFrontendRedirectURL,
 		OIDCConnectEnabled:                                     updatedSettings.OIDCConnectEnabled,
+		OAuthSignupBypassRegistration:                          updatedSettings.OAuthSignupBypassRegistration,
+		PasswordLoginDisabled:                                  updatedSettings.PasswordLoginDisabled,
+		OIDCUserSyncEnabled:                                    updatedSettings.OIDCUserSyncEnabled,
+		OIDCDriftInvalidationEnabled:                           updatedSettings.OIDCDriftInvalidationEnabled,
+		OIDCUserSyncAdminURL:                                   updatedSettings.OIDCUserSyncAdminURL,
+		OIDCUserSyncRealm:                                      updatedSettings.OIDCUserSyncRealm,
+		OIDCUserSyncClientID:                                   updatedSettings.OIDCUserSyncClientID,
+		OIDCUserSyncClientSecretConfigured:                     updatedSettings.OIDCUserSyncClientSecretConfigured,
 		OIDCConnectProviderName:                                updatedSettings.OIDCConnectProviderName,
 		OIDCConnectClientID:                                    updatedSettings.OIDCConnectClientID,
 		OIDCConnectClientSecretConfigured:                      updatedSettings.OIDCConnectClientSecretConfigured,
@@ -2291,9 +2442,16 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OIDCConnectAllowedSigningAlgs:                          updatedSettings.OIDCConnectAllowedSigningAlgs,
 		OIDCConnectClockSkewSeconds:                            updatedSettings.OIDCConnectClockSkewSeconds,
 		OIDCConnectRequireEmailVerified:                        updatedSettings.OIDCConnectRequireEmailVerified,
+		OIDCConnectTokenExchangeClients:                        updatedSettings.OIDCConnectTokenExchangeClients,
 		OIDCConnectUserInfoEmailPath:                           updatedSettings.OIDCConnectUserInfoEmailPath,
 		OIDCConnectUserInfoIDPath:                              updatedSettings.OIDCConnectUserInfoIDPath,
 		OIDCConnectUserInfoUsernamePath:                        updatedSettings.OIDCConnectUserInfoUsernamePath,
+		OIDCConnectConsoleEnabled:                              updatedSettings.OIDCConnectConsoleEnabled,
+		OIDCConnectConsoleProviderName:                         updatedSettings.OIDCConnectConsoleProviderName,
+		OIDCConnectConsoleClientID:                             updatedSettings.OIDCConnectConsoleClientID,
+		OIDCConnectConsoleClientSecretConfigured:               updatedSettings.OIDCConnectConsoleClientSecretConfigured,
+		OIDCConnectConsoleRedirectURL:                          updatedSettings.OIDCConnectConsoleRedirectURL,
+		OIDCConnectConsoleFrontendRedirectURL:                  updatedSettings.OIDCConnectConsoleFrontendRedirectURL,
 		GitHubOAuthEnabled:                                     updatedSettings.GitHubOAuthEnabled,
 		GitHubOAuthClientID:                                    updatedSettings.GitHubOAuthClientID,
 		GitHubOAuthClientSecretConfigured:                      updatedSettings.GitHubOAuthClientSecretConfigured,
@@ -2326,6 +2484,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		AffiliateRebateDurationDays:                            updatedSettings.AffiliateRebateDurationDays,
 		AffiliateRebatePerInviteeCap:                           updatedSettings.AffiliateRebatePerInviteeCap,
 		AdminRechargeRebateEnabled:                             updatedSettings.AdminRechargeRebateEnabled,
+		AffiliateInviterSignupReward:                           updatedSettings.AffiliateInviterSignupReward,
+		AffiliateInviterSignupRewardCap:                        updatedSettings.AffiliateInviterSignupRewardCap,
+		AffiliateInviteeSignupReward:                           updatedSettings.AffiliateInviteeSignupReward,
+		RegionBlockEnabled:                                     updatedSettings.RegionBlockEnabled,
+		RegionBlockFrontendEnabled:                             updatedSettings.RegionBlockFrontendEnabled,
+		RegionBlockAPIEnabled:                                  updatedSettings.RegionBlockAPIEnabled,
+		RegionBlockCodes:                                       updatedSettings.RegionBlockCodes,
+		RegionBlockHeaders:                                     updatedSettings.RegionBlockHeaders,
 		DefaultUserRPMLimit:                                    updatedSettings.DefaultUserRPMLimit,
 		DefaultSubscriptions:                                   updatedDefaultSubscriptions,
 		EnableModelFallback:                                    updatedSettings.EnableModelFallback,
@@ -2417,6 +2583,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		PaymentRechargeBonusTiers:                              rechargeBonusTiersToDTO(updatedPaymentCfg.RechargeBonusTiers),
 		PaymentRechargeBonusMode:                               rechargeBonusModeToDTO(updatedPaymentCfg.RechargeBonusMode),
 		PaymentRechargeBonusNotice:                             updatedPaymentCfg.RechargeBonusNotice,
+		PaymentCurrencyExchangeRates:                           updatedPaymentCfg.CurrencyExchangeRates,
 		PaymentLoadBalanceStrat:                                updatedPaymentCfg.LoadBalanceStrategy,
 		PaymentProductNamePrefix:                               updatedPaymentCfg.ProductNamePrefix,
 		PaymentProductNameSuffix:                               updatedPaymentCfg.ProductNameSuffix,
@@ -2494,6 +2661,7 @@ func hasPaymentFields(req UpdateSettingsRequest) bool {
 		req.PaymentBalanceRechargeMultiplier != nil || req.PaymentSubscriptionUSDToCNYRate != nil ||
 		req.PaymentRechargeFeeRate != nil ||
 		req.PaymentRechargeBonusTiers != nil || req.PaymentRechargeBonusMode != nil || req.PaymentRechargeBonusNotice != nil ||
+		req.PaymentCurrencyExchangeRates != nil ||
 		req.PaymentLoadBalanceStrat != nil || req.PaymentProductNamePrefix != nil ||
 		req.PaymentProductNameSuffix != nil || req.PaymentHelpImageURL != nil ||
 		req.PaymentHelpText != nil || req.PaymentCancelRateLimitEnabled != nil ||

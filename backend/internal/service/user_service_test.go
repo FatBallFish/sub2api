@@ -233,6 +233,10 @@ func (m *mockUserRepo) BatchAddConcurrency(context.Context, []int64, int) (int, 
 func (m *mockUserRepo) BatchUpdateLimits(context.Context, []int64, *int, *int) (int, error) {
 	return 0, nil
 }
+
+func (m *mockUserRepo) BatchUpdateStatus(context.Context, []int64, string) (int, error) {
+	return 0, nil
+}
 func (m *mockUserRepo) AddGroupToAllowedGroups(context.Context, int64, int64) error { return nil }
 func (m *mockUserRepo) ListUserAuthIdentities(context.Context, int64) ([]UserAuthIdentityRecord, error) {
 	out := make([]UserAuthIdentityRecord, len(m.identities))
@@ -383,7 +387,7 @@ func (m *mockBillingCache) BatchGetUserPlatformQuotaCache(context.Context, []Use
 func TestUpdateBalance_Success(t *testing.T) {
 	repo := &mockUserRepo{}
 	cache := &mockBillingCache{}
-	svc := NewUserService(repo, nil, nil, cache)
+	svc := NewUserService(repo, nil, nil, cache, nil)
 
 	err := svc.UpdateBalance(context.Background(), 42, 100.0)
 	require.NoError(t, err)
@@ -420,7 +424,7 @@ func TestGetProfileIdentitySummaries_AllowsUnbindWhenAnotherLoginMethodRemains(t
 			},
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 7, repo.getByIDUser)
 
@@ -445,7 +449,7 @@ func TestUnbindUserAuthProviderRejectsLastRemainingLoginMethod(t *testing.T) {
 			},
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	_, err := svc.UnbindUserAuthProvider(context.Background(), 9, "linuxdo")
 
@@ -468,7 +472,7 @@ func TestGetProfileIdentitySummaries_DoesNotTreatOAuthOnlyCompatEmailAsAlternati
 			},
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 10, repo.getByIDUser)
 
@@ -478,6 +482,32 @@ func TestGetProfileIdentitySummaries_DoesNotTreatOAuthOnlyCompatEmailAsAlternati
 	_, err = svc.UnbindUserAuthProvider(context.Background(), 10, "oidc")
 	require.ErrorIs(t, err, ErrIdentityUnbindLastMethod)
 	require.Empty(t, repo.unboundProviders)
+}
+
+func TestGetProfileIdentitySummaries_AllowsUnbindWhenUserSetPasswordExists(t *testing.T) {
+	// OIDC 建号后用户在站内改过密码（PasswordUserSet=true），解绑后仍可邮箱+密码登录。
+	repo := &mockUserRepo{
+		getByIDUser: &User{
+			ID:              12,
+			Email:           "oidc-with-password@example.com",
+			SignupSource:    "oidc",
+			PasswordUserSet: true,
+		},
+		identities: []UserAuthIdentityRecord{
+			{
+				ProviderType:    "oidc",
+				ProviderKey:     "https://issuer.example.com",
+				ProviderSubject: "oidc-subject-with-password",
+			},
+		},
+	}
+	svc := NewUserService(repo, nil, nil, nil, nil)
+
+	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 12, repo.getByIDUser)
+
+	require.NoError(t, err)
+	require.True(t, summaries.OIDC.Bound)
+	require.True(t, summaries.OIDC.CanUnbind)
 }
 
 func TestGetProfileIdentitySummaries_DoesNotTreatCompatBackfilledEmailIdentityAsAlternativeLoginMethod(t *testing.T) {
@@ -504,7 +534,7 @@ func TestGetProfileIdentitySummaries_DoesNotTreatCompatBackfilledEmailIdentityAs
 			},
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 11, repo.getByIDUser)
 
@@ -537,7 +567,7 @@ func TestUnbindUserAuthProviderRemovesProviderAndReturnsUpdatedProfile(t *testin
 		},
 	}
 	invalidator := &mockAuthCacheInvalidator{}
-	svc := NewUserService(repo, nil, invalidator, nil)
+	svc := NewUserService(repo, nil, invalidator, nil, nil)
 
 	user, err := svc.UnbindUserAuthProvider(context.Background(), 12, "linuxdo")
 
@@ -571,7 +601,7 @@ func TestGetProfileIdentitySummaries_HidesBindActionWhenProviderExplicitlyDisabl
 			SettingKeyLinuxDoConnectEnabled: "false",
 		},
 	}
-	svc := NewUserService(repo, settingRepo, nil, nil)
+	svc := NewUserService(repo, settingRepo, nil, nil, nil)
 
 	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 15, repo.getByIDUser)
 
@@ -595,7 +625,7 @@ func TestGetProfileIdentitySummaries_UsesBindStartRoute(t *testing.T) {
 			},
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	summaries, err := svc.GetProfileIdentitySummaries(context.Background(), 16, repo.getByIDUser)
 
@@ -607,7 +637,7 @@ func TestGetProfileIdentitySummaries_UsesBindStartRoute(t *testing.T) {
 	)
 	require.Equal(
 		t,
-		"/api/v1/auth/oauth/oidc/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile",
+		"/api/v1/auth/oauth/oidc-console/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile",
 		summaries.OIDC.BindStartPath,
 	)
 	require.Equal(
@@ -619,7 +649,7 @@ func TestGetProfileIdentitySummaries_UsesBindStartRoute(t *testing.T) {
 
 func TestUpdateBalance_NilBillingCache_NoPanic(t *testing.T) {
 	repo := &mockUserRepo{}
-	svc := NewUserService(repo, nil, nil, nil) // billingCache = nil
+	svc := NewUserService(repo, nil, nil, nil, nil) // billingCache = nil
 
 	err := svc.UpdateBalance(context.Background(), 1, 50.0)
 	require.NoError(t, err, "billingCache 为 nil 时不应 panic")
@@ -628,7 +658,7 @@ func TestUpdateBalance_NilBillingCache_NoPanic(t *testing.T) {
 func TestUpdateBalance_CacheFailure_DoesNotAffectReturn(t *testing.T) {
 	repo := &mockUserRepo{}
 	cache := &mockBillingCache{invalidateErr: errors.New("redis connection refused")}
-	svc := NewUserService(repo, nil, nil, cache)
+	svc := NewUserService(repo, nil, nil, cache, nil)
 
 	err := svc.UpdateBalance(context.Background(), 99, 200.0)
 	require.NoError(t, err, "缓存失效失败不应影响主流程返回值")
@@ -647,7 +677,7 @@ func TestTouchLastActive_UpdatesWhenStale(t *testing.T) {
 			LastActiveAt: &stale,
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	svc.TouchLastActive(context.Background(), 42)
 
@@ -664,7 +694,7 @@ func TestTouchLastActive_SkipsWhenRecent(t *testing.T) {
 			LastActiveAt: &recent,
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	svc.TouchLastActive(context.Background(), 42)
 
@@ -675,7 +705,7 @@ func TestTouchLastActive_SkipsWhenRecent(t *testing.T) {
 func TestUpdateBalance_RepoError_ReturnsError(t *testing.T) {
 	repo := &mockUserRepo{updateBalanceErr: errors.New("database error")}
 	cache := &mockBillingCache{}
-	svc := NewUserService(repo, nil, nil, cache)
+	svc := NewUserService(repo, nil, nil, cache, nil)
 
 	err := svc.UpdateBalance(context.Background(), 1, 100.0)
 	require.Error(t, err, "repo 失败时应返回错误")
@@ -691,7 +721,7 @@ func TestUpdateBalance_WithAuthCacheInvalidator(t *testing.T) {
 	repo := &mockUserRepo{}
 	auth := &mockAuthCacheInvalidator{}
 	cache := &mockBillingCache{}
-	svc := NewUserService(repo, nil, auth, cache)
+	svc := NewUserService(repo, nil, auth, cache, nil)
 
 	err := svc.UpdateBalance(context.Background(), 77, 300.0)
 	require.NoError(t, err)
@@ -712,7 +742,7 @@ func TestNewUserService_FieldsAssignment(t *testing.T) {
 	auth := &mockAuthCacheInvalidator{}
 	cache := &mockBillingCache{}
 
-	svc := NewUserService(repo, nil, auth, cache)
+	svc := NewUserService(repo, nil, auth, cache, nil)
 	require.NotNil(t, svc)
 	require.Equal(t, repo, svc.userRepo)
 	require.Equal(t, auth, svc.authCacheInvalidator)
@@ -730,7 +760,7 @@ func TestUpdateProfile_StoresInlineAvatarWithinLimit(t *testing.T) {
 			Username: "avatar-user",
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	updated, err := svc.UpdateProfile(context.Background(), 7, UpdateProfileRequest{
 		AvatarURL: &dataURL,
@@ -781,7 +811,7 @@ func TestUpdateProfile_CompressesInlineAvatarToTwentyKilobytes(t *testing.T) {
 			Username: "avatar-compress",
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	updated, err := svc.UpdateProfile(context.Background(), 17, UpdateProfileRequest{
 		AvatarURL: &dataURL,
@@ -809,7 +839,7 @@ func TestUpdateProfile_RejectsInlineAvatarOverLimit(t *testing.T) {
 			Username: "too-large",
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	_, err := svc.UpdateProfile(context.Background(), 8, UpdateProfileRequest{
 		AvatarURL: &dataURL,
@@ -829,7 +859,7 @@ func TestUpdateProfile_StoresRemoteAvatarURL(t *testing.T) {
 			Username: "remote-avatar",
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	updated, err := svc.UpdateProfile(context.Background(), 9, UpdateProfileRequest{
 		AvatarURL: &remoteURL,
@@ -854,7 +884,7 @@ func TestUpdateProfile_DeletesAvatarOnEmptyString(t *testing.T) {
 			AvatarSource: "remote_url",
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	updated, err := svc.UpdateProfile(context.Background(), 10, UpdateProfileRequest{
 		AvatarURL: &empty,
@@ -878,7 +908,7 @@ func TestUpdateProfile_RollsBackAvatarMutationWhenUserUpdateFails(t *testing.T) 
 			return errors.New("write user failed")
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	remoteURL := "https://cdn.example.com/new.png"
 	_, err := svc.UpdateProfile(context.Background(), 11, UpdateProfileRequest{
@@ -907,7 +937,7 @@ func TestGetProfile_HydratesAvatarFromRepository(t *testing.T) {
 			}, nil
 		},
 	}
-	svc := NewUserService(repo, nil, nil, nil)
+	svc := NewUserService(repo, nil, nil, nil, nil)
 
 	user, err := svc.GetProfile(context.Background(), 12)
 	require.NoError(t, err)

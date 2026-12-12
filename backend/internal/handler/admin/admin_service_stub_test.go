@@ -216,6 +216,18 @@ func (s *stubAdminService) BatchDisableUsers(ctx context.Context, userIDs []int6
 	return len(userIDs), nil
 }
 
+func (s *stubAdminService) BatchUpdateStatus(context.Context, []int64, string) (int, error) {
+	return 0, nil
+}
+
+func (s *stubAdminService) GetUsersAuthIdentities(ctx context.Context, userIDs []int64) (map[int64][]service.AdminAuthIdentity, error) {
+	return map[int64][]service.AdminAuthIdentity{}, nil
+}
+
+func (s *stubAdminService) UnbindUserAuthIdentity(ctx context.Context, userID, identityID int64) error {
+	return nil
+}
+
 func (s *stubAdminService) GetUserAPIKeys(ctx context.Context, userID int64, page, pageSize int, sortBy, sortOrder string) ([]service.APIKey, int64, error) {
 	return s.apiKeys, int64(len(s.apiKeys)), nil
 }
@@ -695,6 +707,10 @@ func (s *stubAdminService) DeleteProxy(ctx context.Context, id int64) error {
 
 func (s *stubAdminService) BatchDeleteProxies(ctx context.Context, ids []int64) (*service.ProxyBatchDeleteResult, error) {
 	return &service.ProxyBatchDeleteResult{DeletedIDs: ids}, nil
+}
+
+func (s *stubAdminService) BatchUpdateProxyStatus(ctx context.Context, ids []int64, status string) (int, error) {
+	return len(ids), nil
 }
 
 func (s *stubAdminService) GetProxyAccounts(ctx context.Context, proxyID int64) ([]service.ProxyAccountSummary, error) {

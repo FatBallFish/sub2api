@@ -47,12 +47,17 @@ func TestBuildOIDCAuthorizeURLIncludesNonceAndPKCE(t *testing.T) {
 		Scopes:       "openid email profile",
 	}
 
-	u, err := buildOIDCAuthorizeURL(cfg, "state123", "nonce123", "challenge123", "https://app.example.com/callback")
+	u, err := buildOIDCAuthorizeURL(cfg, "state123", "nonce123", "challenge123", "https://app.example.com/callback", "")
 	require.NoError(t, err)
 	require.Contains(t, u, "nonce=nonce123")
 	require.Contains(t, u, "code_challenge=challenge123")
 	require.Contains(t, u, "code_challenge_method=S256")
 	require.Contains(t, u, "scope=openid+email+profile")
+	require.NotContains(t, u, "prompt=")
+
+	uSilent, err := buildOIDCAuthorizeURL(cfg, "state123", "nonce123", "challenge123", "https://app.example.com/callback", "none")
+	require.NoError(t, err)
+	require.Contains(t, uSilent, "prompt=none")
 }
 
 func TestOIDCParseAndValidateIDToken(t *testing.T) {
@@ -944,6 +949,7 @@ func TestTryOIDCVerifiedEmailFastPathCreatesUserAndIdentity(t *testing.T) {
 	completed := handler.tryOIDCVerifiedEmailFastPath(
 		c,
 		"/auth/oidc/callback",
+		"",
 		"/dashboard",
 		identity,
 		"fastpath@example.com",
@@ -952,6 +958,7 @@ func TestTryOIDCVerifiedEmailFastPathCreatesUserAndIdentity(t *testing.T) {
 			"suggested_display_name": "Fast Path",
 			"suggested_avatar_url":   "",
 		},
+		"",
 	)
 	require.True(t, completed)
 	require.Equal(t, http.StatusFound, recorder.Code)
@@ -1106,11 +1113,13 @@ func TestTryOIDCVerifiedEmailFastPathSkippedWhenInvitationCodeRequired(t *testin
 	completed := handler.tryOIDCVerifiedEmailFastPath(
 		c,
 		"/auth/oidc/callback",
+		"",
 		"/dashboard",
 		identity,
 		"invite-only@example.com",
 		"invite_only_user",
 		map[string]any{},
+		"",
 	)
 	require.False(t, completed)
 	require.NotEqual(t, http.StatusFound, recorder.Code)
@@ -1140,11 +1149,13 @@ func TestTryOIDCVerifiedEmailFastPathSkippedWhenForceEmailEnabled(t *testing.T) 
 	completed := handler.tryOIDCVerifiedEmailFastPath(
 		c,
 		"/auth/oidc/callback",
+		"",
 		"/dashboard",
 		identity,
 		"force-email@example.com",
 		"force_email_user",
 		map[string]any{},
+		"",
 	)
 	require.False(t, completed)
 
@@ -1307,4 +1318,567 @@ func newOIDCTestProvider(t *testing.T, fixture oidcProviderFixture) (config.OIDC
 		RequireEmailVerified: false,
 	}
 	return cfg, server.Close
+}
+
+func TestOIDCOAuthConsoleStartUsesConsoleCookiesAndRedirect(t *testing.T) {
+	cfg := config.OIDCConnectConfig{
+		Enabled:              true,
+		ProviderName:         "OIDC",
+		ClientID:             "oidc-client",
+		ClientSecret:         "oidc-secret",
+		IssuerURL:            "https://issuer.example.com",
+		AuthorizeURL:         "https://issuer.example.com/oauth/authorize",
+		TokenURL:             "https://issuer.example.com/oauth/token",
+		UserInfoURL:          "https://issuer.example.com/oauth/userinfo",
+		Scopes:               "openid profile email",
+		RedirectURL:          "https://old.example.com/api/v1/auth/oauth/oidc/callback",
+		FrontendRedirectURL:  "/auth/oidc/callback",
+		TokenAuthMethod:      "client_secret_post",
+		UsePKCE:              false,
+		ValidateIDToken:      false,
+		RequireEmailVerified: false,
+	}
+	handler, _ := newOIDCOAuthHandlerAndClientWithSettings(t, false, cfg, map[string]string{
+		service.SettingKeyOIDCConnectConsoleEnabled:             "true",
+		service.SettingKeyOIDCConnectConsoleProviderName:        "Mikiko SSO",
+		service.SettingKeyOIDCConnectConsoleRedirectURL:         "https://console.example.com/api/v1/auth/oauth/oidc-console/callback",
+		service.SettingKeyOIDCConnectConsoleFrontendRedirectURL: "/auth/oauth/callback",
+	})
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start?redirect=/console", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "https://issuer.example.com/oauth/authorize")
+	require.Contains(t, location, "redirect_uri=https%3A%2F%2Fconsole.example.com%2Fapi%2Fv1%2Fauth%2Foauth%2Foidc-console%2Fcallback")
+
+	cookies := recorder.Result().Cookies()
+	stateCookie := findCookie(cookies, "oidc_oauth_console_state")
+	require.NotNil(t, stateCookie)
+	require.Equal(t, "/api/v1/auth/oauth/oidc-console", stateCookie.Path)
+	require.Nil(t, findCookie(cookies, oidcOAuthStateCookieName), "console start must not touch main-variant cookies")
+}
+
+func TestOIDCOAuthConsoleCallbackRejectsMainVariantState(t *testing.T) {
+	cfg := config.OIDCConnectConfig{
+		Enabled:              true,
+		ProviderName:         "OIDC",
+		ClientID:             "oidc-client",
+		ClientSecret:         "oidc-secret",
+		IssuerURL:            "https://issuer.example.com",
+		AuthorizeURL:         "https://issuer.example.com/oauth/authorize",
+		TokenURL:             "https://issuer.example.com/oauth/token",
+		UserInfoURL:          "https://issuer.example.com/oauth/userinfo",
+		Scopes:               "openid profile email",
+		RedirectURL:          "https://old.example.com/api/v1/auth/oauth/oidc/callback",
+		FrontendRedirectURL:  "/auth/oidc/callback",
+		TokenAuthMethod:      "client_secret_post",
+		UsePKCE:              false,
+		ValidateIDToken:      false,
+		RequireEmailVerified: false,
+	}
+	handler, _ := newOIDCOAuthHandlerAndClientWithSettings(t, false, cfg, map[string]string{
+		service.SettingKeyOIDCConnectConsoleEnabled:             "true",
+		service.SettingKeyOIDCConnectConsoleRedirectURL:         "https://console.example.com/api/v1/auth/oauth/oidc-console/callback",
+		service.SettingKeyOIDCConnectConsoleFrontendRedirectURL: "/auth/oauth/callback",
+	})
+
+	// 模拟主变体 /start 种下的 state cookie：console 回调必须拒绝它。
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/callback?code=abc&state=main-state", nil)
+	request.AddCookie(&http.Cookie{Name: oidcOAuthStateCookieName, Value: encodeCookieValue("main-state"), Path: "/api/v1/auth/oauth/oidc"})
+	c.Request = request
+
+	handler.OIDCOAuthConsoleCallback(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "/auth/oauth/callback")
+	require.Contains(t, location, "error=invalid_state")
+}
+
+func TestOIDCOAuthConsoleStartDisabledWhenConsoleFlagOff(t *testing.T) {
+	cfg := config.OIDCConnectConfig{
+		Enabled:         true,
+		ClientID:        "oidc-client",
+		ClientSecret:    "oidc-secret",
+		IssuerURL:       "https://issuer.example.com",
+		AuthorizeURL:    "https://issuer.example.com/oauth/authorize",
+		TokenURL:        "https://issuer.example.com/oauth/token",
+		Scopes:          "openid profile email",
+		RedirectURL:     "https://old.example.com/api/v1/auth/oauth/oidc/callback",
+		TokenAuthMethod: "client_secret_post",
+	}
+	handler, _ := newOIDCOAuthHandlerAndClientWithSettings(t, false, cfg, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
+func newOIDCOAuthConsoleSilentTestHandler(t *testing.T, extraSettings map[string]string) *AuthHandler {
+	t.Helper()
+	cfg := config.OIDCConnectConfig{
+		Enabled:              true,
+		ProviderName:         "OIDC",
+		ClientID:             "oidc-client",
+		ClientSecret:         "oidc-secret",
+		IssuerURL:            "https://issuer.example.com",
+		AuthorizeURL:         "https://issuer.example.com/oauth/authorize",
+		TokenURL:             "https://issuer.example.com/oauth/token",
+		UserInfoURL:          "https://issuer.example.com/oauth/userinfo",
+		Scopes:               "openid profile email",
+		RedirectURL:          "https://old.example.com/api/v1/auth/oauth/oidc/callback",
+		FrontendRedirectURL:  "/auth/oidc/callback",
+		TokenAuthMethod:      "client_secret_post",
+		UsePKCE:              false,
+		ValidateIDToken:      false,
+		RequireEmailVerified: false,
+	}
+	settings := map[string]string{
+		service.SettingKeyOIDCConnectConsoleEnabled:             "true",
+		service.SettingKeyOIDCConnectConsoleRedirectURL:         "https://console.example.com/api/v1/auth/oauth/oidc-console/callback",
+		service.SettingKeyOIDCConnectConsoleFrontendRedirectURL: "/auth/oauth/callback",
+	}
+	for key, value := range extraSettings {
+		settings[key] = value
+	}
+	handler, _ := newOIDCOAuthHandlerAndClientWithSettings(t, false, cfg, settings)
+	return handler
+}
+
+func TestOIDCOAuthConsoleStartPromptNoneSetsSilentCookie(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start?redirect=/console&prompt=none&fallback=/", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "prompt=none")
+
+	cookies := recorder.Result().Cookies()
+	silentCookie := findCookie(cookies, "oidc_oauth_console_silent")
+	require.NotNil(t, silentCookie, "silent start must persist the fallback cookie")
+	require.Equal(t, "/api/v1/auth/oauth/oidc-console", silentCookie.Path)
+	require.Equal(t, "/", decodeCookieValueForTest(t, silentCookie.Value))
+}
+
+func TestOIDCOAuthConsoleStartPromptNoneSanitizesFallback(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start?prompt=none&fallback=https://evil.example.com/phish", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	silentCookie := findCookie(recorder.Result().Cookies(), "oidc_oauth_console_silent")
+	require.NotNil(t, silentCookie)
+	// 外站 fallback 被拒绝后回退默认 /login，绝不透传开放重定向目标。
+	require.Equal(t, "/login", decodeCookieValueForTest(t, silentCookie.Value))
+}
+
+func TestOIDCOAuthConsoleStartIgnoresPromptWithoutNone(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start?prompt=login", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	require.NotContains(t, recorder.Header().Get("Location"), "prompt=")
+	require.Nil(t, findCookie(recorder.Result().Cookies(), "oidc_oauth_console_silent"))
+}
+
+func TestOIDCOAuthConsoleStartPromptNoneWithoutFallbackDefaultsToLogin(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/start?prompt=none", nil)
+
+	handler.OIDCOAuthConsoleStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	silentCookie := findCookie(recorder.Result().Cookies(), "oidc_oauth_console_silent")
+	require.NotNil(t, silentCookie)
+	require.Equal(t, "/login", decodeCookieValueForTest(t, silentCookie.Value))
+}
+
+func TestOIDCOAuthConsoleCallbackSilentProviderErrorFallsBackQuietly(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/callback?error=login_required&error_description=User+is+not+logged+in", nil)
+	request.AddCookie(&http.Cookie{Name: "oidc_oauth_console_silent", Value: encodeCookieValue("/"), Path: "/api/v1/auth/oauth/oidc-console"})
+	c.Request = request
+
+	handler.OIDCOAuthConsoleCallback(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "/auth/oauth/callback#error=provider_error")
+	require.Contains(t, location, "error_message=login_required")
+	require.Contains(t, location, "silent=1")
+	require.Contains(t, location, "fallback=%252F")
+
+	silentCookie := findCookie(recorder.Result().Cookies(), "oidc_oauth_console_silent")
+	if silentCookie != nil {
+		require.Less(t, silentCookie.MaxAge, 0, "silent cookie must be cleared after the silent attempt settles")
+	}
+}
+
+func TestOIDCOAuthConsoleCallbackProviderErrorWithoutSilentCookieKeepsLegacyFragment(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/callback?error=login_required", nil)
+
+	handler.OIDCOAuthConsoleCallback(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "error=provider_error")
+	require.NotContains(t, location, "silent=1")
+	require.NotContains(t, location, "fallback=")
+}
+
+func TestOIDCOAuthConsoleCallbackSilentInvalidStateAlsoFallsBackQuietly(t *testing.T) {
+	handler := newOIDCOAuthConsoleSilentTestHandler(t, nil)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc-console/callback?code=abc&state=stale", nil)
+	request.AddCookie(&http.Cookie{Name: "oidc_oauth_console_silent", Value: encodeCookieValue("/login?ref=mikiko"), Path: "/api/v1/auth/oauth/oidc-console"})
+	c.Request = request
+
+	handler.OIDCOAuthConsoleCallback(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	location := recorder.Header().Get("Location")
+	require.Contains(t, location, "silent=1")
+	require.Contains(t, location, "fallback=%252Flogin%253Fref%253Dmikiko")
+}
+
+// ─── OIDCTokenExchange：原生客户端 id_token 信任转移 ─────────────────────────
+
+// newOIDCTokenExchangeSigner 启动一个只提供 JWKS 的 mock issuer，返回用对应
+// 私钥签署 id_token 的函数与 issuer/JWKS 地址。
+func newOIDCTokenExchangeSigner(t *testing.T) (sign func(claims oidcIDTokenClaims) string, issuerURL string) {
+	t.Helper()
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	kid := "exchange-kid"
+	jwks := oidcJWKSet{Keys: []oidcJWK{buildRSAJWK(kid, &priv.PublicKey)}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/jwks", r.URL.Path)
+		require.NoError(t, json.NewEncoder(w).Encode(jwks))
+	}))
+	t.Cleanup(srv.Close)
+
+	return func(claims oidcIDTokenClaims) string {
+		now := time.Now()
+		if claims.IssuedAt == nil {
+			claims.IssuedAt = jwt.NewNumericDate(now)
+		}
+		if claims.NotBefore == nil {
+			claims.NotBefore = jwt.NewNumericDate(now.Add(-30 * time.Second))
+		}
+		if claims.ExpiresAt == nil {
+			claims.ExpiresAt = jwt.NewNumericDate(now.Add(5 * time.Minute))
+		}
+		token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+		token.Header["kid"] = kid
+		signed, err := token.SignedString(priv)
+		require.NoError(t, err)
+		return signed
+	}, srv.URL
+}
+
+func newOIDCTokenExchangeClaims(issuer, subject, audience, azp, email string) oidcIDTokenClaims {
+	return oidcIDTokenClaims{
+		Email:         email,
+		EmailVerified: boolPtr(true),
+		Azp:           azp,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:   issuer,
+			Subject:  subject,
+			Audience: jwt.ClaimStrings{audience},
+		},
+	}
+}
+
+func performOIDCTokenExchange(t *testing.T, handler *AuthHandler, idToken string) *httptest.ResponseRecorder {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	payload, err := json.Marshal(map[string]string{"id_token": idToken})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/oauth/oidc/token-exchange", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	c.Request = req
+	handler.OIDCTokenExchange(c)
+	return recorder
+}
+
+func newOIDCTokenExchangeTestEnv(t *testing.T, allowedClients string) (*AuthHandler, *dbent.Client, func(claims oidcIDTokenClaims) string, config.OIDCConnectConfig) {
+	t.Helper()
+	signer, issuerURL := newOIDCTokenExchangeSigner(t)
+	cfg := config.OIDCConnectConfig{
+		Enabled:             true,
+		ClientID:            "oidc-client",
+		ClientSecret:        "oidc-secret",
+		IssuerURL:           issuerURL,
+		AuthorizeURL:        issuerURL + "/authorize",
+		TokenURL:            issuerURL + "/token",
+		UserInfoURL:         issuerURL + "/userinfo",
+		JWKSURL:             issuerURL + "/jwks",
+		Scopes:              "openid email profile",
+		RedirectURL:         "https://api.example.com/api/v1/auth/oauth/oidc/callback",
+		FrontendRedirectURL: "/auth/oidc/callback",
+		UsePKCE:             true,
+		ValidateIDToken:     true,
+		AllowedSigningAlgs:  "RS256",
+		ClockSkewSeconds:    120,
+	}
+	settings := map[string]string{}
+	if allowedClients != "" {
+		settings[service.SettingKeyOIDCConnectTokenExchangeAllowedClients] = allowedClients
+	}
+	handler, client := newOIDCOAuthHandlerAndClientWithSettings(t, false, cfg, settings)
+	return handler, client, signer, cfg
+}
+
+func TestOIDCTokenExchangeAllowsAllowlistedAppClient(t *testing.T) {
+	handler, client, signer, cfg := newOIDCTokenExchangeTestEnv(t, "mikiko-app, other-app")
+
+	idToken := signer(newOIDCTokenExchangeClaims(cfg.IssuerURL, "app-user-subject", "mikiko-app", "mikiko-app", "app-user@example.com"))
+	recorder := performOIDCTokenExchange(t, handler, idToken)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var payload struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    int    `json:"expires_in"`
+		TokenType    string `json:"token_type"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
+	require.NotEmpty(t, payload.AccessToken)
+	require.NotEmpty(t, payload.RefreshToken)
+	require.Equal(t, "Bearer", payload.TokenType)
+
+	ctx := context.Background()
+	user, err := client.User.Query().Where(dbuser.EmailEQ("app-user@example.com")).Only(ctx)
+	require.NoError(t, err)
+	identity, err := client.AuthIdentity.Query().Where(
+		authidentity.ProviderTypeEQ("oidc"),
+		authidentity.ProviderSubjectEQ("app-user-subject"),
+		authidentity.UserIDEQ(user.ID),
+	).Only(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "app-user@example.com", identity.Metadata["email"])
+}
+
+func TestOIDCTokenExchangeRejectsClientOutsideAllowlist(t *testing.T) {
+	handler, client, signer, cfg := newOIDCTokenExchangeTestEnv(t, "mikiko-app")
+
+	idToken := signer(newOIDCTokenExchangeClaims(cfg.IssuerURL, "rogue-subject", "rogue-app", "rogue-app", "rogue@example.com"))
+	recorder := performOIDCTokenExchange(t, handler, idToken)
+
+	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "OAUTH_ID_TOKEN_INVALID")
+
+	_, err := client.User.Query().Where(dbuser.EmailEQ("rogue@example.com")).Only(context.Background())
+	require.Error(t, err, "user must not be created for a non-allowlisted client")
+}
+
+func TestOIDCTokenExchangeAcceptsMainClientWithoutAllowlist(t *testing.T) {
+	handler, client, signer, cfg := newOIDCTokenExchangeTestEnv(t, "")
+
+	idToken := signer(newOIDCTokenExchangeClaims(cfg.IssuerURL, "main-client-subject", "oidc-client", "oidc-client", "main-client@example.com"))
+	recorder := performOIDCTokenExchange(t, handler, idToken)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	_, err := client.User.Query().Where(dbuser.EmailEQ("main-client@example.com")).Only(context.Background())
+	require.NoError(t, err)
+}
+
+func TestOIDCTokenExchangeUnlistedClientStillRejectedWithAllowlistSet(t *testing.T) {
+	// 回归：配置了 allowlist 后主 Client 之外的任意 client 仍被拒。
+	handler, _, signer, cfg := newOIDCTokenExchangeTestEnv(t, "mikiko-app")
+
+	idToken := signer(newOIDCTokenExchangeClaims(cfg.IssuerURL, "other-subject", "oidc-client", "other-app", "other@example.com"))
+	recorder := performOIDCTokenExchange(t, handler, idToken)
+
+	require.Equal(t, http.StatusUnauthorized, recorder.Code)
+}
+
+// ─── oidcParseAndValidateIDTokenWithAudiences：多受众解析校验 ────────────────
+
+func TestOIDCParseAndValidateIDTokenWithAudiences(t *testing.T) {
+	signer, issuerURL := newOIDCTokenExchangeSigner(t)
+	cfg := config.OIDCConnectConfig{
+		ClientID:           "client-1",
+		IssuerURL:          issuerURL,
+		JWKSURL:            issuerURL + "/jwks",
+		AllowedSigningAlgs: "RS256",
+		ClockSkewSeconds:   120,
+	}
+	clients := []string{"client-1", "client-2"}
+
+	// allowlist 内 client（单 aud，无 azp）→ 通过。
+	token := signer(newOIDCTokenExchangeClaims(issuerURL, "subject-1", "client-2", "", "a@example.com"))
+	parsed, err := oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", clients)
+	require.NoError(t, err)
+	require.Equal(t, "subject-1", parsed.Subject)
+
+	// allowlist 内 client 且多 aud（azp 必须在集合内）→ 通过。
+	token = signer(oidcIDTokenClaims{
+		Azp: "client-2",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:   issuerURL,
+			Subject:  "subject-2",
+			Audience: jwt.ClaimStrings{"client-1", "client-2"},
+		},
+	})
+	_, err = oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", clients)
+	require.NoError(t, err)
+
+	// allowlist 外 client → 受众不匹配。
+	token = signer(newOIDCTokenExchangeClaims(issuerURL, "subject-3", "rogue", "rogue", "b@example.com"))
+	_, err = oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", clients)
+	require.Error(t, err)
+
+	// 缺失 aud → 拒绝。
+	token = signer(oidcIDTokenClaims{
+		Azp: "client-2",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:   issuerURL,
+			Subject:  "subject-4",
+			Audience: jwt.ClaimStrings{},
+		},
+	})
+	_, err = oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", clients)
+	require.Error(t, err)
+
+	// 多 aud 但 azp 不在集合内 → 拒绝。
+	token = signer(oidcIDTokenClaims{
+		Azp: "rogue",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:   issuerURL,
+			Subject:  "subject-5",
+			Audience: jwt.ClaimStrings{"client-1", "rogue"},
+		},
+	})
+	_, err = oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", clients)
+	require.Error(t, err)
+
+	// 单 client 列表时保持旧行为：库级 aud 校验生效。
+	token = signer(newOIDCTokenExchangeClaims(issuerURL, "subject-6", "client-2", "", "c@example.com"))
+	_, err = oidcParseAndValidateIDTokenWithAudiences(context.Background(), cfg, token, "", []string{"client-1"})
+	require.Error(t, err)
+}
+
+func TestOIDCOAuthStartCapturesAffiliateCodeCookie(t *testing.T) {
+	handler := newOIDCOAuthTestHandler(t, false, config.OIDCConnectConfig{
+		Enabled:              true,
+		ClientID:             "oidc-client",
+		ClientSecret:         "oidc-secret",
+		IssuerURL:            "https://issuer.example.com",
+		AuthorizeURL:         "https://issuer.example.com/oauth/authorize",
+		TokenURL:             "https://issuer.example.com/oauth/token",
+		UserInfoURL:          "https://issuer.example.com/oauth/userinfo",
+		Scopes:               "openid profile email",
+		RedirectURL:          "https://api.example.com/api/v1/auth/oauth/oidc/callback",
+		FrontendRedirectURL:  "/auth/oidc/callback",
+		TokenAuthMethod:      "client_secret_post",
+		UsePKCE:              false,
+		ValidateIDToken:      false,
+		RequireEmailVerified: false,
+	})
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc/start?redirect=/dashboard&aff_code=AFF123", nil)
+
+	handler.OIDCOAuthStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	cookie := findCookie(recorder.Result().Cookies(), oidcOAuthAffiliateCookieName)
+	require.NotNil(t, cookie)
+	require.Equal(t, "AFF123", decodeCookieValueForTest(t, cookie.Value))
+
+	// 无邀请码参数时清理旧值，避免上一次 start 的邀请码串到本次登录。
+	recorder = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc/start?redirect=/dashboard", nil)
+
+	handler.OIDCOAuthStart(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	cleared := findCookie(recorder.Result().Cookies(), oidcOAuthAffiliateCookieName)
+	if cleared != nil {
+		require.Less(t, cleared.MaxAge, 0)
+	}
+}
+
+func TestOIDCOAuthCallbackChoiceSessionCarriesAffiliateCode(t *testing.T) {
+	// 未验证邮箱的新用户走 choice pending session（不触发 fast path）。
+	cfg, cleanup := newOIDCTestProvider(t, oidcProviderFixture{
+		Subject:           "oidc-subject-aff",
+		PreferredUsername: "oidc_aff",
+		DisplayName:       "OIDC Aff Display",
+		Email:             "oidc-aff@example.com",
+		EmailVerified:     false,
+	})
+	defer cleanup()
+
+	handler, client := newOIDCOAuthHandlerAndClient(t, false, cfg)
+	t.Cleanup(func() { _ = client.Close() })
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/oauth/oidc/callback?code=oidc-code&state=state-123", nil)
+	req.AddCookie(encodedCookie(oidcOAuthStateCookieName, "state-123"))
+	req.AddCookie(encodedCookie(oidcOAuthRedirectCookie, "/dashboard"))
+	req.AddCookie(encodedCookie(oidcOAuthVerifierCookie, "verifier-123"))
+	req.AddCookie(encodedCookie(oidcOAuthNonceCookie, "nonce-oidc-subject-aff"))
+	req.AddCookie(encodedCookie(oidcOAuthIntentCookieName, oauthIntentLogin))
+	req.AddCookie(encodedCookie(oidcOAuthAffiliateCookieName, "AFF456"))
+	req.AddCookie(encodedCookie(oauthPendingBrowserCookieName, "browser-123"))
+	c.Request = req
+
+	handler.OIDCOAuthCallback(c)
+
+	require.Equal(t, http.StatusFound, recorder.Code)
+	require.Equal(t, "/auth/oidc/callback", recorder.Header().Get("Location"))
+
+	sessionCookie := findCookie(recorder.Result().Cookies(), oauthPendingSessionCookieName)
+	require.NotNil(t, sessionCookie)
+
+	ctx := context.Background()
+	session, err := client.PendingAuthSession.Query().
+		Where(pendingauthsession.SessionTokenEQ(decodeCookieValueForTest(t, sessionCookie.Value))).
+		Only(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "AFF456", session.UpstreamIdentityClaims["aff_code"])
 }
